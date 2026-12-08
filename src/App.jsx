@@ -1391,11 +1391,17 @@ export default function App() {
               {timerChoice === "track" && <i />}
             </span>
           </button>
-          <label
+          <div
             className={`custom-timer ${timerChoice === "custom" ? "selected" : ""}`}
           >
             <Clock3 size={18} />
-            <span>Tùy chỉnh</span>
+            <button
+              type="button"
+              aria-pressed={timerChoice === "custom"}
+              onClick={() => setTimerChoice("custom")}
+            >
+              Tùy chỉnh
+            </button>
             <input
               aria-label="Số phút tùy chỉnh"
               type="number"
@@ -1404,13 +1410,16 @@ export default function App() {
               step="0.1"
               placeholder="1–180"
               value={customMinutes}
+              onClick={() => {
+                if (makeDeadline(customMinutes)) setTimerChoice("custom");
+              }}
               onChange={(e) => {
                 setTimerChoice("custom");
                 setCustomMinutes(e.target.value);
               }}
             />
             <span>phút</span>
-          </label>
+          </div>
           {timerChoice === "custom" && !makeDeadline(customMinutes) && (
             <small className="validation">Nhập từ 0,1 đến 180 phút.</small>
           )}

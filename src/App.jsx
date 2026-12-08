@@ -8,11 +8,11 @@ import {
   Heart,
   Headphones,
   Library,
-  Link2,
   Moon,
   Pause,
   Play,
   Repeat,
+  Search,
   SkipBack,
   SkipForward,
   Volume2,
@@ -21,8 +21,10 @@ import {
 } from "lucide-react";
 import { sources } from "./data";
 import {
+  availableTracks,
   formatTime,
   makeDeadline,
+  remainingSeconds,
   soundCloudUrl,
   watchDeadline,
 } from "./player";
@@ -90,8 +92,14 @@ function loadSoundCloud() {
 
 export default function App() {
   const [source, setSource] = useState(sources[0]);
+  const [standalone, setStandalone] = useState(null);
   const [urlInput, setUrlInput] = useState("");
   const [inputError, setInputError] = useState("");
+  const [searchType, setSearchType] = useState("tracks");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchStatus, setSearchStatus] = useState("idle");
+  const [searchError, setSearchError] = useState("");
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -111,24 +119,34 @@ export default function App() {
   const [view, setView] = useState("discover");
   const [choice, setChoice] = useState(30);
   const [custom, setCustom] = useState("");
-  const [timer, setTimer] = useState(null);
-  const [remaining, setRemaining] = useState(0);
+  const [timer, setTimer] = useState(() => {
+    const value = read("wc-sc-timer", null);
+    return Number.isFinite(value?.deadline) && makeDeadline(value?.minutes)
+      ? value
+      : null;
+  });
+  const [remaining, setRemaining] = useState(() =>
+    timer ? remainingSeconds(timer.deadline) : 0,
+  );
   const [expired, setExpired] = useState(false);
   const [notice, setNotice] = useState("");
   const iframe = useRef(null);
   const widget = useRef(null);
-  const timerRef = useRef(null);
+  const timerRef = useRef(timer);
   const expiredRef = useRef(false);
   const volumeRef = useRef(volume);
   const mutedVolume = useRef(volume || 0.65);
   const nextSourceRef = useRef(null);
   const finishRef = useRef(null);
   const autoPlay = useRef(false);
+  const queue = useRef(sources);
+  const searchRequest = useRef(null);
   const title = sound?.title || source.title;
   const artist = sound?.user?.username || source.artist;
   const cover =
     sound?.artwork_url?.replace("-large", "-t500x500") || source.cover;
   const isSaved = saved.some((item) => item.url === source.url);
+  const playable = availableTracks(sounds);
   volumeRef.current = volume;
 
   const expire = useCallback(() => {
@@ -151,21 +169,39 @@ export default function App() {
     setExpired(false);
     widget.current?.play();
   }
-  const openSource = (entry, play = false) => {
+  const openSource = (entry, play = false, collection) => {
+    if (collection?.length) queue.current = collection;
+    if (play) {
+      expiredRef.current = false;
+      setExpired(false);
+    }
     if (entry.url === source.url) {
       if (play) playMusic();
       return;
     }
     autoPlay.current = play;
     widget.current?.pause();
+    setStandalone(null);
     setSource(entry);
     setUrlInput("");
     setInputError("");
   };
   nextSourceRef.current = () => {
-    const index = sources.findIndex((item) => item.url === source.url);
-    openSource(sources[(index + 1) % sources.length], true);
+    const collection = queue.current;
+    const index = collection.findIndex((item) => item.url === source.url);
+    openSource(collection[(index + 1) % collection.length], true);
   };
+  function playPlaylistTrack(item) {
+    expiredRef.current = false;
+    setExpired(false);
+    if (standalone?.id === item.id) {
+      playMusic();
+      return;
+    }
+    autoPlay.current = true;
+    widget.current?.pause();
+    setStandalone({ id: item.id, index: item.widgetIndex });
+  }
   finishRef.current = () => {
     if (
       expiredRef.current ||
@@ -174,24 +210,28 @@ export default function App() {
       expire();
       return;
     }
-    // Multi-track widgets advance automatically. Continue with another real
-    // SoundCloud source when the collection ends; never reset the deadline.
-    if (sounds.length > 1 && soundIndex < sounds.length - 1) return;
+    // Advance explicitly: SoundCloud can stop at its last hydrated song even
+    // when getSounds includes more ID-only, unplayable entries.
+    const nextTrack = playable.find((item) => item.widgetIndex > soundIndex);
+    if (nextTrack) {
+      playPlaylistTrack(nextTrack);
+      return;
+    }
     if (loop) {
-      widget.current?.skip(0);
-      widget.current?.play();
+      if (playable[0]) playPlaylistTrack(playable[0]);
     } else nextSourceRef.current?.();
   };
 
   useEffect(() => {
     let disposed = false;
     let instance;
+    const metadataRequest = new AbortController();
     setStatus("loading");
     setError("");
     setPlaying(false);
     setSound(null);
-    setSounds([]);
-    setSoundIndex(0);
+    if (!standalone) setSounds([]);
+    setSoundIndex(standalone?.index || 0);
     setElapsed(0);
     setDuration(0);
     const timeout = setTimeout(() => {
@@ -214,9 +254,21 @@ export default function App() {
               setDuration((value?.duration || 0) / 1000);
             }
           });
-          instance.getCurrentSoundIndex(
-            (value) => !disposed && setSoundIndex(value),
-          );
+          instance.getCurrentSoundIndex((value) => {
+            if (disposed) return;
+            const trackIndex = standalone?.index ?? value;
+            setSoundIndex(trackIndex);
+            // SoundCloud initially returns ID-only records after the first
+            // few songs. Merge metadata as each song becomes available.
+            instance.getCurrentSound((current) => {
+              if (disposed || !current) return;
+              setSounds((previous) =>
+                previous.map((item, index) =>
+                  index === trackIndex ? { ...item, ...current } : item,
+                ),
+              );
+            });
+          });
         };
         instance.bind(SC.Widget.Events.READY, () => {
           if (disposed) return;
@@ -224,10 +276,34 @@ export default function App() {
           setStatus("ready");
           setError("");
           instance.setVolume(volumeRef.current * 100);
-          instance.getSounds(
-            (value) =>
-              !disposed && setSounds(Array.isArray(value) ? value : []),
-          );
+          if (!standalone)
+            instance.getSounds((value) => {
+              if (disposed) return;
+              const entries = Array.isArray(value) ? value : [];
+              setSounds(entries);
+              const ids = entries
+                .filter((item) => !item.title && item.id)
+                .map((item) => item.id)
+                .slice(0, 50);
+              if (ids.length)
+                fetch(
+                  `/api/tracks?${new URLSearchParams({ ids: ids.join(",") })}`,
+                  { signal: metadataRequest.signal },
+                )
+                  .then((response) => (response.ok ? response.json() : null))
+                  .then((data) => {
+                    if (disposed || !data?.tracks) return;
+                    setSounds((previous) =>
+                      previous.map((item) => {
+                        const resolved = data.tracks.find(
+                          (track) => track.id === item.id && track.title,
+                        );
+                        return resolved ? { ...item, ...resolved } : item;
+                      }),
+                    );
+                  })
+                  .catch(() => {});
+            });
           update();
           if (autoPlay.current && !expiredRef.current) {
             autoPlay.current = false;
@@ -278,6 +354,7 @@ export default function App() {
       });
     return () => {
       disposed = true;
+      metadataRequest.abort();
       clearTimeout(timeout);
       if (instance && window.SC)
         Object.values(window.SC.Widget.Events).forEach((event) => {
@@ -289,13 +366,14 @@ export default function App() {
         });
       widget.current = null;
     };
-  }, [source.url, reload, expire]);
+  }, [source.url, standalone?.id, reload, expire]);
   useEffect(() => {
     save("wc-volume", volume);
     widget.current?.setVolume(volume * 100);
   }, [volume]);
   useEffect(() => save("wc-sc-saved", saved), [saved]);
   useEffect(() => save("wc-sc-history", history), [history]);
+  useEffect(() => save("wc-sc-timer", timer), [timer]);
   useEffect(() => {
     setHistory((previous) =>
       [source, ...previous.filter((item) => item.url !== source.url)].slice(
@@ -318,19 +396,24 @@ export default function App() {
     setElapsed(seconds);
   };
   const next = () => {
-    if (sounds.length && soundIndex < sounds.length - 1) {
-      widget.current?.next();
-      widget.current?.play();
+    const nextTrack = playable.find((item) => item.widgetIndex > soundIndex);
+    if (nextTrack) {
+      playPlaylistTrack(nextTrack);
     } else nextSourceRef.current?.();
   };
   const previous = () => {
     if (elapsed > 3) seek(0);
-    else if (soundIndex > 0) {
-      widget.current?.prev();
-      widget.current?.play();
+    else if (playable.some((item) => item.widgetIndex < soundIndex)) {
+      playPlaylistTrack(
+        playable.filter((item) => item.widgetIndex < soundIndex).at(-1),
+      );
     } else {
-      const index = sources.findIndex((item) => item.url === source.url);
-      openSource(sources[(index - 1 + sources.length) % sources.length], true);
+      const collection = queue.current;
+      const index = collection.findIndex((item) => item.url === source.url);
+      openSource(
+        collection[(index - 1 + collection.length) % collection.length],
+        true,
+      );
     }
   };
   const mute = () => {
@@ -339,8 +422,46 @@ export default function App() {
       setVolume(0);
     } else setVolume(mutedVolume.current || 0.65);
   };
+  const runSearch = async (term = urlInput, type = searchType) => {
+    const query = term.trim();
+    searchRequest.current?.abort();
+    if (query.length < 2 || query.length > 120) {
+      setSearchStatus("idle");
+      setInputError("Nhập tên bài hoặc nghệ sĩ từ 2 đến 120 ký tự.");
+      return;
+    }
+    const controller = new AbortController();
+    searchRequest.current = controller;
+    setSearchTerm(query);
+    setSearchType(type);
+    setSearchResults([]);
+    setSearchStatus("loading");
+    setSearchError("");
+    setInputError("");
+    try {
+      const params = new URLSearchParams({ q: query, type });
+      const response = await fetch(`/api/search?${params}`, {
+        signal: controller.signal,
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error || "Không tìm được nhạc. Thử lại nhé.");
+      if (controller.signal.aborted) return;
+      setSearchResults(data.results);
+      setSearchStatus("ready");
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setSearchStatus("error");
+      setSearchError(error.message || "Không kết nối được SoundCloud.");
+    }
+  };
+  useEffect(() => () => searchRequest.current?.abort(), []);
   const submitUrl = (event) => {
     event.preventDefault();
+    if (!/^https?:\/\//i.test(urlInput.trim())) {
+      runSearch();
+      return;
+    }
     const url = soundCloudUrl(urlInput);
     if (!url) {
       setInputError(
@@ -357,11 +478,13 @@ export default function App() {
         cover: "",
       },
       true,
+      sources,
     );
   };
   const startTimer = (event) => {
     event.preventDefault();
-    const minutes = choice === "custom" ? custom : choice;
+    const minutes =
+      choice === "custom" ? custom.trim().replace(",", ".") : choice;
     const deadline = makeDeadline(minutes);
     if (!deadline) return;
     const value = { deadline, minutes: Number(minutes) };
@@ -400,6 +523,14 @@ export default function App() {
     document
       .getElementById("sleep-timer")
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const openLibrary = (value) => {
+    setView(value);
+    requestAnimationFrame(() =>
+      document
+        .getElementById("music-library")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
 
   return (
     <div className="app-shell">
@@ -412,22 +543,22 @@ export default function App() {
         <nav aria-label="Thư viện">
           <button
             className={view === "discover" ? "nav-item active" : "nav-item"}
-            onClick={() => setView("discover")}
+            onClick={() => openLibrary("discover")}
           >
             <Headphones size={20} />
             Khám phá
-            <ArrowRight size={15} />
+            {view === "discover" && <ArrowRight size={15} />}
           </button>
           <button
             className={view === "saved" ? "nav-item active" : "nav-item"}
-            onClick={() => setView("saved")}
+            onClick={() => openLibrary("saved")}
           >
             <Heart size={20} />
             Đã lưu<span>{saved.length}</span>
           </button>
           <button
             className={view === "history" ? "nav-item active" : "nav-item"}
-            onClick={() => setView("history")}
+            onClick={() => openLibrary("history")}
           >
             <Clock3 size={20} />
             Mở gần đây
@@ -442,7 +573,7 @@ export default function App() {
           {sources.map((item) => (
             <button
               key={item.url}
-              onClick={() => openSource(item, true)}
+              onClick={() => openSource(item, true, sources)}
               className={
                 item.url === source.url ? "quick-link selected" : "quick-link"
               }
@@ -501,26 +632,118 @@ export default function App() {
             </div>
             <AudioLines className="welcome-mark" size={64} />
           </section>
-          <form className="url-form" onSubmit={submitUrl}>
-            <Link2 size={20} />
+          <form className="url-form" onSubmit={submitUrl} role="search">
+            <Search size={20} />
             <input
-              aria-label="Link bài hát hoặc playlist SoundCloud"
+              aria-label="Tìm bài hát, nghệ sĩ hoặc dán link SoundCloud"
               value={urlInput}
               onChange={(event) => {
                 setUrlInput(event.target.value);
                 setInputError("");
               }}
-              placeholder="Dán link bài hát hoặc playlist SoundCloud…"
-              inputMode="url"
+              placeholder="Tìm bài hát, nghệ sĩ hoặc dán link SoundCloud…"
             />
             <button type="submit">
-              Mở nhạc <ArrowRight size={17} />
+              Tìm kiếm <ArrowRight size={17} />
             </button>
           </form>
           {inputError && (
             <p className="input-error" role="alert">
               {inputError}
             </p>
+          )}
+          {searchStatus !== "idle" && (
+            <section
+              className="search-panel"
+              aria-label="Kết quả tìm kiếm"
+              aria-busy={searchStatus === "loading"}
+            >
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow orange">TÌM TRÊN SOUNDCLOUD</span>
+                  <h2>Kết quả cho “{searchTerm}”</h2>
+                </div>
+                <IconButton
+                  label="Đóng tìm kiếm"
+                  onClick={() => {
+                    searchRequest.current?.abort();
+                    setSearchStatus("idle");
+                  }}
+                >
+                  <X size={18} />
+                </IconButton>
+              </div>
+              <div className="search-filters" aria-label="Loại kết quả">
+                <button
+                  aria-pressed={searchType === "tracks"}
+                  onClick={() => runSearch(searchTerm, "tracks")}
+                >
+                  Bài hát
+                </button>
+                <button
+                  aria-pressed={searchType === "playlists"}
+                  onClick={() => runSearch(searchTerm, "playlists")}
+                >
+                  Playlist
+                </button>
+                <span>Chọn một bài để nghe ngay</span>
+              </div>
+              {searchStatus === "loading" && (
+                <p className="search-message" role="status">
+                  Đang tìm nhạc trên SoundCloud…
+                </p>
+              )}
+              {searchStatus === "error" && (
+                <div className="search-message" role="alert">
+                  <p>{searchError}</p>
+                  <button
+                    className="search-retry"
+                    onClick={() => runSearch(searchTerm)}
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              )}
+              {searchStatus === "ready" && !searchResults.length && (
+                <p className="search-message" role="status">
+                  Chưa tìm thấy kết quả. Thử tên bài hoặc nghệ sĩ khác nhé.
+                </p>
+              )}
+              <div className="search-results">
+                {searchResults.map((item, index) => (
+                  <button
+                    key={item.url}
+                    className={`search-result ${source.url === item.url ? "selected" : ""}`}
+                    onClick={() => openSource(item, true, searchResults)}
+                    aria-label={`Phát ${item.title}`}
+                  >
+                    <span className="result-number">
+                      {source.url === item.url && playing ? (
+                        <AudioLines size={17} />
+                      ) : (
+                        String(index + 1).padStart(2, "0")
+                      )}
+                    </span>
+                    <span className="result-art">
+                      {item.cover ? (
+                        <img src={item.cover} alt="" loading="lazy" />
+                      ) : (
+                        <AudioLines size={23} />
+                      )}
+                    </span>
+                    <span className="result-info">
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.artist} · {item.type}
+                      </small>
+                    </span>
+                    <span className="result-play">
+                      <Play size={18} fill="currentColor" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
           <div className="listening-layout">
             <div className="music-column">
@@ -539,8 +762,8 @@ export default function App() {
                       <span>
                         {" "}
                         ·{" "}
-                        {sounds.length > 1
-                          ? `${sounds.length} bài hát`
+                        {playable.length > 1
+                          ? `${playable.length} bài sẵn sàng`
                           : "Trình phát chính thức"}
                       </span>
                     </p>
@@ -570,11 +793,11 @@ export default function App() {
                 </div>
                 <div className="embed-wrap">
                   <iframe
-                    key={`${source.url}:${reload}`}
+                    key={`${source.url}:${standalone?.id || "album"}:${reload}`}
                     ref={iframe}
                     title="Trình phát nhạc SoundCloud"
                     allow="autoplay"
-                    src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(source.url)}&color=%23ff743f&auto_play=false&visual=true&show_comments=false&show_reposts=false&show_user=true&download=false&buying=false`}
+                    src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(standalone ? `https://api.soundcloud.com/tracks/${standalone.id}` : source.url)}&color=%23ff743f&auto_play=false&visual=true&show_comments=false&show_reposts=false&show_user=true&download=false&buying=false`}
                   />
                   {expired && (
                     <div className="expired-overlay">
@@ -609,36 +832,40 @@ export default function App() {
                   )}
                 </div>
               </section>
-              {sounds.length > 1 && (
+              {playable.length > 1 && (
                 <section className="tracklist">
                   <div className="section-heading compact">
                     <h2>Trong playlist này</h2>
-                    <span>{sounds.length} bài · Tự động phát tiếp</span>
+                    <span>
+                      {playable.length} bài sẵn sàng · Tự động phát tiếp
+                    </span>
                   </div>
-                  {sounds.map((item, index) => (
+                  {playable.map((item, index) => (
                     <button
                       key={item.id || index}
-                      className={`track-row ${index === soundIndex ? "current" : ""}`}
-                      aria-label={`Phát ${item.title}`}
+                      className={`track-row ${item.widgetIndex === soundIndex ? "current" : ""}`}
+                      aria-label={`Phát ${item.title || `bài ${index + 1}`}`}
                       onClick={() => {
-                        expiredRef.current = false;
-                        setExpired(false);
-                        widget.current?.skip(index);
-                        widget.current?.play();
+                        playPlaylistTrack(item);
                       }}
                     >
                       <span className="track-number">
-                        {index === soundIndex && playing ? (
+                        {item.widgetIndex === soundIndex && playing ? (
                           <AudioLines size={17} />
                         ) : (
                           index + 1
                         )}
                       </span>
                       <span className="track-title">
-                        <strong>{item.title}</strong>
-                        <small>{item.user?.username}</small>
+                        <strong>
+                          {item.title ||
+                            `Bài ${index + 1} · Chọn để tải thông tin`}
+                        </strong>
+                        <small>{item.user?.username || source.artist}</small>
                       </span>
-                      <span>{formatTime(item.duration / 1000)}</span>
+                      <span>
+                        {item.duration ? formatTime(item.duration / 1000) : "—"}
+                      </span>
                       <Play size={15} />
                     </button>
                   ))}
@@ -715,11 +942,9 @@ export default function App() {
                   </button>
                   <input
                     aria-label="Số phút tùy chỉnh"
-                    type="number"
-                    min="0.1"
-                    max="180"
-                    step="any"
-                    placeholder="1–180"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,1–180"
                     value={custom}
                     onClick={() => {
                       if (makeDeadline(custom)) setChoice("custom");
@@ -761,7 +986,7 @@ export default function App() {
               </small>
             </aside>
           </div>
-          <section className="discovery">
+          <section className="discovery" id="music-library">
             <div className="section-heading">
               <div>
                 <span className="eyebrow">TỪ SOUNDCLOUD, DÀNH CHO BẠN</span>
@@ -803,7 +1028,7 @@ export default function App() {
                 <button
                   className={`source-card ${item.url === source.url ? "selected" : ""}`}
                   key={item.url}
-                  onClick={() => openSource(item, true)}
+                  onClick={() => openSource(item, true, items)}
                 >
                   <div className="source-art">
                     {item.cover ? (

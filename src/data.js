@@ -8,11 +8,11 @@ export const sources = [
     cover: "https://i1.sndcdn.com/artworks-000067273270-uinyvw-t500x500.jpg",
   },
   {
-    url: "https://soundcloud.com/tycho/awake",
-    title: "Awake",
-    artist: "Tycho",
-    type: "Electronic",
-    cover: "https://i1.sndcdn.com/artworks-VEsr8icpGzsm-0-t500x500.jpg",
+    url: "https://soundcloud.com/forss/journeyman",
+    title: "Journeyman",
+    artist: "Forss",
+    type: "Electronica",
+    cover: "https://i1.sndcdn.com/artworks-000067273270-uinyvw-t500x500.jpg",
   },
   {
     url: "https://soundcloud.com/odesza/a-moment-apart",

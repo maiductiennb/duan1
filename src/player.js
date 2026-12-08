@@ -28,8 +28,17 @@ export function soundCloudUrl(input) {
   }
 }
 
+// Preserve widget indices while metadata for ID-only entries is resolved.
+export function availableTracks(sounds) {
+  return sounds
+    .map((item, widgetIndex) => ({ ...item, widgetIndex }))
+    .filter((item) => item.title);
+}
+
 export function makeDeadline(minutes, now = Date.now()) {
-  const value = Number(minutes);
+  const value = Number(
+    typeof minutes === "string" ? minutes.trim().replace(",", ".") : minutes,
+  );
   if (!Number.isFinite(value) || value < 0.1 || value > 180) return null;
   return now + Math.round(value * 60_000);
 }

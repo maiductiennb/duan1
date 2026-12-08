@@ -1,12 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  availableTracks,
   formatTime,
   makeDeadline,
   remainingSeconds,
   soundCloudUrl,
   watchDeadline,
 } from "./player.js";
+
+test("playlist metadata hydration retains every original widget index", () => {
+  const before = [
+    { id: 294, title: "Using Splashes", duration: 291406 },
+    { id: 295 },
+    { id: 296 },
+  ];
+  const after = before.map((item) =>
+    item.id === 295 ? { ...item, title: "Journeyman" } : item,
+  );
+  assert.deepEqual(
+    availableTracks(after).map((item) => [item.title, item.widgetIndex]),
+    [
+      ["Using Splashes", 0],
+      ["Journeyman", 1],
+    ],
+  );
+  assert.equal(makeDeadline("0,1", 1000), 7000);
+  assert.equal(makeDeadline("0.25", 1000), 16000);
+});
 
 test("sleep timer validates bounds and supports fractional minutes", () => {
   assert.equal(makeDeadline(30, 1000), 1801000);

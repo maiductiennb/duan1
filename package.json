@@ -6,12 +6,13 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "start": "vite preview --host 0.0.0.0 --port 4173",
-    "test": "node --test src/*.test.js",
+    "start": "node server/index.js",
+    "test": "node --test src/*.test.js server/*.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "cheerio": "^1.1.2",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

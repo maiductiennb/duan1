@@ -322,6 +322,10 @@ export default function App() {
   }, [timer]);
 
   function chooseTrack(track, newQueue, forcePlay = false) {
+    if (track.id === current.id && !forcePlay) {
+      togglePlay();
+      return;
+    }
     if (timerRef.current?.mode === "track" && track.id !== current.id) {
       setTimer(null);
       toast("Đã hủy hẹn giờ hết bài vì bạn chuyển bài.");

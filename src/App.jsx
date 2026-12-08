@@ -298,16 +298,21 @@ export default function App() {
               setSounds(entries);
               const ids = entries
                 .filter((item) => !item.title && item.id)
-                .map((item) => item.id)
-                .slice(0, 50);
-              if (ids.length)
-                fetch(
-                  `/api/tracks?${new URLSearchParams({ ids: ids.join(",") })}`,
-                  { signal: metadataRequest.signal },
-                )
-                  .then((response) => (response.ok ? response.json() : null))
-                  .then((data) => {
-                    if (disposed || !data?.tracks) return;
+                .map((item) => item.id);
+              const hydrate = async () => {
+                for (
+                  let offset = 0;
+                  offset < ids.length && !disposed;
+                  offset += 50
+                ) {
+                  try {
+                    const response = await fetch(
+                      `/api/tracks?${new URLSearchParams({ ids: ids.slice(offset, offset + 50).join(",") })}`,
+                      { signal: metadataRequest.signal },
+                    );
+                    const data = response.ok ? await response.json() : null;
+                    if (disposed) return;
+                    if (!data?.tracks) continue;
                     setSounds((previous) =>
                       previous.map((item) => {
                         const resolved = data.tracks.find(
@@ -316,8 +321,12 @@ export default function App() {
                         return resolved ? { ...item, ...resolved } : item;
                       }),
                     );
-                  })
-                  .catch(() => {});
+                  } catch {
+                    if (metadataRequest.signal.aborted) return;
+                  }
+                }
+              };
+              hydrate();
             });
           update();
           if (autoPlay.current && !expiredRef.current) {

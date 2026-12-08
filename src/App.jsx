@@ -1314,7 +1314,6 @@ export default function App() {
               step="0.1"
               placeholder="1–180"
               value={customMinutes}
-              onFocus={() => setTimerChoice("custom")}
               onChange={(e) => {
                 setTimerChoice("custom");
                 setCustomMinutes(e.target.value);

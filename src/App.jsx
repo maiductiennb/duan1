@@ -1071,6 +1071,7 @@ export default function App() {
           {isSC ? (
             <>
               <iframe
+                key={current.id}
                 ref={iframe}
                 title="Trình phát SoundCloud"
                 allow="autoplay"

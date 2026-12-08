@@ -1577,6 +1577,51 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 /* Readable labels and explicit interaction states across all screen sizes. */
+html {
+  scroll-padding-bottom: 150px;
+}
+.app-shell {
+  padding-bottom: 150px;
+}
+.sidebar {
+  bottom: 132px;
+}
+.player-bar {
+  height: 132px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.transport {
+  margin-bottom: 0;
+}
+.icon-button,
+.main-play,
+.player-timer {
+  min-width: 44px;
+  min-height: 44px;
+}
+input[type="range"] {
+  height: 44px;
+  touch-action: none;
+  background-size: 100% 4px;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+}
+.cancel-timer {
+  min-height: 44px;
+  margin: 0 0 14px;
+}
+.toast {
+  bottom: 148px;
+}
 * {
   scrollbar-width: thin;
   scrollbar-color: #526044 #171c13;
@@ -1649,6 +1694,52 @@ button:active:not(:disabled) {
   scroll-margin-top: 24px;
 }
 @media (max-width: 700px) {
+  html {
+    scroll-padding-bottom: 200px;
+  }
+  .app-shell {
+    padding-bottom: 204px;
+  }
+  .player-bar {
+    height: 180px;
+    grid-template-rows: 44px 88px;
+    gap: 12px;
+    padding: 12px;
+  }
+  .player-center {
+    gap: 0;
+  }
+  .player-tools {
+    gap: 2px;
+  }
+  .player-tools > input {
+    width: 58px;
+  }
+  .player-tools .icon-button,
+  .transport .icon-button,
+  .main-play {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .now-playing > .icon-button {
+    display: none;
+  }
+  .transport {
+    gap: 18px;
+  }
+  .progress-row {
+    min-height: 44px;
+  }
+  .timer-shortcut,
+  .heading-actions .icon-button,
+  .search-filters button,
+  .mobile-library-tabs button,
+  .custom-timer button {
+    min-height: 44px;
+  }
+  .toast {
+    bottom: 194px;
+  }
   .url-form input {
     font-size: 14px;
   }

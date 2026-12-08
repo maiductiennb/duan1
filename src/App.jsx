@@ -139,6 +139,7 @@ export default function App() {
   const nextSourceRef = useRef(null);
   const finishRef = useRef(null);
   const autoPlay = useRef(false);
+  const seeking = useRef(false);
   const queue = useRef(sources);
   const searchRequest = useRef(null);
   const title = sound?.title || source.title;
@@ -328,7 +329,10 @@ export default function App() {
         );
         instance.bind(
           SC.Widget.Events.PLAY_PROGRESS,
-          (event) => !disposed && setElapsed(event.currentPosition / 1000),
+          (event) =>
+            !disposed &&
+            !seeking.current &&
+            setElapsed(event.currentPosition / 1000),
         );
         instance.bind(
           SC.Widget.Events.FINISH,
@@ -522,7 +526,7 @@ export default function App() {
   const showTimer = () =>
     document
       .getElementById("sleep-timer")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
   const openLibrary = (value) => {
     setView(value);
     requestAnimationFrame(() =>
@@ -913,6 +917,15 @@ export default function App() {
                   <span />
                 </div>
               )}
+              {timer && (
+                <button
+                  id="cancel-timer"
+                  className="cancel-timer"
+                  onClick={cancelTimer}
+                >
+                  <X size={14} /> Hủy hẹn giờ
+                </button>
+              )}
               <form onSubmit={startTimer} noValidate>
                 <div className="timer-options">
                   {[15, 30, 45, 60].map((minutes) => (
@@ -970,12 +983,6 @@ export default function App() {
                   {timer ? "Cập nhật hẹn giờ" : "Bắt đầu hẹn giờ"}
                 </button>
               </form>
-              {timer && (
-                <button className="cancel-timer" onClick={cancelTimer}>
-                  <X size={14} />
-                  Hủy hẹn giờ
-                </button>
-              )}
               <div className="timer-note">
                 <Check size={14} />
                 <span>Chuyển bài không làm mất hẹn giờ</span>
@@ -1136,6 +1143,18 @@ export default function App() {
               step="0.1"
               value={Math.min(elapsed, duration || 1)}
               disabled={!duration}
+              onPointerDown={() => {
+                seeking.current = true;
+              }}
+              onPointerUp={() => {
+                seeking.current = false;
+              }}
+              onPointerCancel={() => {
+                seeking.current = false;
+              }}
+              onBlur={() => {
+                seeking.current = false;
+              }}
               onChange={(event) => seek(Number(event.target.value))}
               style={{ "--progress": `${progress}%` }}
             />

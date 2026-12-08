@@ -119,6 +119,8 @@ test("timer pause prevents late HLS readiness or playing events from restarting 
       this.handlers[name] = fn;
     }
     attachMedia() {}
+    detachMedia() {}
+    stopLoad() {}
     loadSource() {}
     destroy() {}
   }
@@ -132,12 +134,69 @@ test("timer pause prevents late HLS readiness or playing events from restarting 
   player.bind("PLAY", () => played++);
   player.load(first, { auto_play: true });
   player.pause();
+  await flush();
   engine.handlers.manifest();
   audio.dispatchEvent(new Event("playing"));
   assert.equal(audio.plays, 1);
   assert.equal(audio.paused, true);
   assert.equal(played, 0);
   await flush();
+  player.destroy();
+});
+
+test("a progressive-only rendition uses native audio, then the next HLS track still works", async () => {
+  let engine;
+  class FakeHls {
+    static isSupported() {
+      return true;
+    }
+    static Events = { MANIFEST_PARSED: "manifest", ERROR: "error" };
+    handlers = {};
+    sources = [];
+    constructor() {
+      engine = this;
+    }
+    on(name, fn) {
+      this.handlers[name] = fn;
+    }
+    attachMedia(audio) {
+      audio.src = "blob:test-media-source";
+    }
+    detachMedia() {}
+    stopLoad() {}
+    loadSource(src) {
+      this.sources.push(src);
+    }
+    destroy() {}
+  }
+  const audio = new Audio();
+  audio.canPlayType = () => "";
+  let calls = 0;
+  const player = createAudioPlayer(audio, {
+    HlsClass: FakeHls,
+    fetcher: async () => ({
+      ok: true,
+      json: async () => ({
+        tracks: [{ id: ++calls }],
+        protocol: calls === 1 ? "progressive" : "hls",
+      }),
+    }),
+  });
+  player.load(first, { auto_play: true });
+  await flush();
+  assert.deepEqual(
+    engine.sources,
+    [],
+    "an audio file must not be parsed as an HLS manifest",
+  );
+  assert.ok(audio.src.startsWith("/api/audio?"));
+  assert.equal(audio.paused, false);
+  player.load("https://soundcloud.com/test/next-hls", { auto_play: true });
+  await flush();
+  assert.equal(engine.sources.length, 1);
+  assert.equal(audio.src, "blob:test-media-source");
+  engine.handlers.manifest();
+  assert.equal(audio.paused, false);
   player.destroy();
 });
 

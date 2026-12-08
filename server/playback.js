@@ -179,7 +179,18 @@ export function selectTranscoding(track) {
 
 export async function playbackInfo(source) {
   const data = await resource(source);
-  return { tracks: (data.tracks || [data.track]).map(publicTrack) };
+  let protocol;
+  try {
+    const track = data.track?.media
+      ? data.track
+      : (await resource(`https://api.soundcloud.com/tracks/${data.track.id}`))
+          .track;
+    protocol = selectTranscoding(track).format.protocol;
+  } catch {
+    // Keep a playlist browsable even when its first track is unavailable.
+    // The audio endpoint reports the actual stream error separately.
+  }
+  return { tracks: (data.tracks || [data.track]).map(publicTrack), protocol };
 }
 
 export async function streamLocation(source) {

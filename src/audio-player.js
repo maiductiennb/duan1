@@ -56,7 +56,6 @@ export function createAudioPlayer(
   };
   if (!nativeHls && HlsClass.isSupported()) {
     hls = new HlsClass({ enableWorker: true, maxBufferLength: 30 });
-    hls.attachMedia(audio);
     hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
       if (wantsPlay) play();
     });
@@ -112,8 +111,11 @@ export function createAudioPlayer(
     emit("LOADING");
     const params = new URLSearchParams({ url: source });
     const src = `/api/audio?${params}`;
-    if (hls) hls.loadSource(src);
-    else {
+    if (hls) {
+      hls.stopLoad();
+      hls.detachMedia();
+      hls.attachMedia(audio);
+    } else {
       audio.src = src;
       audio.load();
     }
@@ -126,6 +128,16 @@ export function createAudioPlayer(
         if (generation !== action) return;
         if (keepQueue) tracks[index] = { ...tracks[index], ...data.tracks[0] };
         else tracks = data.tracks || [];
+        if (hls) {
+          if (data.protocol === "progressive") {
+            // A full audio file is not an HLS playlist. Keep the same element
+            // but detach MSE before assigning the original redirect source.
+            hls.detachMedia();
+            audio.src = src;
+            audio.load();
+            if (wantsPlay) play();
+          } else hls.loadSource(src);
+        }
         if (!failed) emit("READY");
       })
       .catch((error) => {

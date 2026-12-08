@@ -322,8 +322,15 @@ export default function App() {
   }, [timer]);
 
   function chooseTrack(track, newQueue, forcePlay = false) {
-    if (track.id === current.id && !forcePlay) {
-      togglePlay();
+    const sameTrack = track.id === current.id;
+    const sameQueue =
+      newQueue &&
+      newQueue.length === queue.length &&
+      newQueue.every((id) => queue.includes(id));
+    if (newQueue && (!shuffle || !sameTrack || !sameQueue || forcePlay))
+      setQueue(shuffle ? shuffledQueue(newQueue, track.id) : newQueue);
+    if (sameTrack) {
+      if (!forcePlay || !playing) togglePlay();
       return;
     }
     if (timerRef.current?.mode === "track" && track.id !== current.id) {
@@ -331,12 +338,6 @@ export default function App() {
       toast("Đã hủy hẹn giờ hết bài vì bạn chuyển bài.");
     }
     widget.current?.pause();
-    if (newQueue)
-      setQueue(shuffle ? shuffledQueue(newQueue, track.id) : newQueue);
-    if (track.id === current.id) {
-      if (!forcePlay || !playing) togglePlay();
-      return;
-    }
     autoPlay.current = true;
     setCurrent(track);
   }

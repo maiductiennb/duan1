@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   availableTracks,
   formatTime,
+  hydrateTrackMetadata,
   makeDeadline,
   remainingSeconds,
   soundCloudUrl,
@@ -23,10 +24,39 @@ test("playlist metadata hydration retains every original widget index", () => {
     [
       ["Using Splashes", 0],
       ["Journeyman", 1],
+      ["Bài 3", 2],
     ],
   );
   assert.equal(makeDeadline("0,1", 1000), 7000);
   assert.equal(makeDeadline("0.25", 1000), 16000);
+});
+
+test("playlist metadata continues after a failed batch without dropping playable IDs", async () => {
+  const ids = Array.from({ length: 51 }, (_, index) => index + 1);
+  const requested = [];
+  const resolved = [];
+  await hydrateTrackMetadata(
+    ids,
+    (tracks) => resolved.push(...tracks),
+    new AbortController().signal,
+    async (url) => {
+      const batch = new URL(url, "http://localhost").searchParams
+        .get("ids")
+        .split(",");
+      requested.push(batch);
+      if (batch.length === 50) throw new Error("Upstream unavailable");
+      return {
+        ok: true,
+        json: async () => ({ tracks: [{ id: 51, title: "Still playable" }] }),
+      };
+    },
+  );
+  assert.deepEqual(
+    requested.map((batch) => batch.length),
+    [50, 1],
+  );
+  assert.equal(resolved[0].id, 51);
+  assert.equal(availableTracks(ids.map((id) => ({ id }))).length, 51);
 });
 
 test("sleep timer validates bounds and supports fractional minutes", () => {

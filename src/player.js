@@ -28,11 +28,35 @@ export function soundCloudUrl(input) {
   }
 }
 
-// Preserve widget indices while metadata for ID-only entries is resolved.
+// Track IDs remain playable even if the optional metadata service is unavailable.
 export function availableTracks(sounds) {
   return sounds
-    .map((item, widgetIndex) => ({ ...item, widgetIndex }))
-    .filter((item) => item.title);
+    .map((item, widgetIndex) => ({
+      ...item,
+      widgetIndex,
+      title: item.title || `Bài ${widgetIndex + 1}`,
+    }))
+    .filter((item) => item.id);
+}
+
+export async function hydrateTrackMetadata(
+  ids,
+  onTracks,
+  signal,
+  fetcher = fetch,
+) {
+  for (let offset = 0; offset < ids.length && !signal.aborted; offset += 50) {
+    try {
+      const response = await fetcher(
+        `/api/tracks?${new URLSearchParams({ ids: ids.slice(offset, offset + 50).join(",") })}`,
+        { signal },
+      );
+      const data = response.ok ? await response.json() : null;
+      if (!signal.aborted && data?.tracks) onTracks(data.tracks);
+    } catch {
+      if (signal.aborted) return;
+    }
+  }
 }
 
 export function makeDeadline(minutes, now = Date.now()) {

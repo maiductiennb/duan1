@@ -23,6 +23,7 @@ import { sources } from "./data";
 import {
   availableTracks,
   formatTime,
+  hydrateTrackMetadata,
   makeDeadline,
   remainingSeconds,
   soundCloudUrl,
@@ -362,34 +363,27 @@ export default function App() {
       widget.current = null;
     };
   }, [source.url, standalone?.id, reload, expire]);
-  const unresolvedIds = sounds
-    .filter((item) => !item.title && item.id)
-    .map((item) => item.id)
-    .join(",");
+  const collectionIds = sounds.map((item) => item.id).join(",");
   useEffect(() => {
-    if (!unresolvedIds) return;
+    if (!collectionIds) return;
     const request = new AbortController();
-    // Collection metadata outlives each song's iframe. Resolving one bounded
-    // batch changes unresolvedIds and schedules the next, even during playback.
-    fetch(
-      `/api/tracks?${new URLSearchParams({ ids: unresolvedIds.split(",").slice(0, 50).join(",") })}`,
-      { signal: request.signal },
-    )
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (request.signal.aborted || !data?.tracks) return;
+    // Batch progress is independent of metadata success and each song's iframe.
+    hydrateTrackMetadata(
+      sounds.filter((item) => !item.title && item.id).map((item) => item.id),
+      (tracks) => {
         setSounds((previous) =>
           previous.map((item) => {
-            const resolved = data.tracks.find(
+            const resolved = tracks.find(
               (track) => track.id === item.id && track.title,
             );
             return resolved ? { ...item, ...resolved } : item;
           }),
         );
-      })
-      .catch(() => {});
+      },
+      request.signal,
+    );
     return () => request.abort();
-  }, [source.url, unresolvedIds, reload]);
+  }, [source.url, collectionIds, reload]);
   useEffect(() => {
     save("wc-volume", volume);
     widget.current?.setVolume(volume * 100);

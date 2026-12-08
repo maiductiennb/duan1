@@ -44,13 +44,12 @@ const save = (key, value) => {
 const storedSources = (key) => {
   const value = read(key, []);
   return Array.isArray(value)
-    ? value
-        .filter(
-          (item) =>
-            item &&
-            soundCloudUrl(item.url || "") &&
-            typeof item.title === "string",
-        )
+    ? value.filter(
+        (item) =>
+          item &&
+          soundCloudUrl(item.url || "") &&
+          typeof item.title === "string",
+      )
     : [];
 };
 const IconButton = ({ label, children, className = "", ...props }) => (
@@ -162,12 +161,6 @@ export default function App() {
     setSource(entry);
     setUrlInput("");
     setInputError("");
-    setHistory((previous) =>
-      [entry, ...previous.filter((item) => item.url !== entry.url)].slice(
-        0,
-        30,
-      ),
-    );
   };
   nextSourceRef.current = () => {
     const index = sources.findIndex((item) => item.url === source.url);
@@ -303,6 +296,14 @@ export default function App() {
   }, [volume]);
   useEffect(() => save("wc-sc-saved", saved), [saved]);
   useEffect(() => save("wc-sc-history", history), [history]);
+  useEffect(() => {
+    setHistory((previous) =>
+      [source, ...previous.filter((item) => item.url !== source.url)].slice(
+        0,
+        30,
+      ),
+    );
+  }, [source]);
   useEffect(() => {
     if (timer) return watchDeadline(timer.deadline, setRemaining, expire);
   }, [timer, expire]);

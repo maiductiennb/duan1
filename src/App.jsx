@@ -277,7 +277,7 @@ export default function App() {
         if (new URL(iframe.current.src).searchParams.get("url") !== targetUrl) {
           // Use the official in-place loader with autoplay requested at load
           // time; do not replace the iframe's browsing context between songs.
-          instance.load(targetUrl, {
+          instance.load(encodeURIComponent(targetUrl), {
             auto_play: autoPlay.current,
             visual: true,
             show_comments: false,

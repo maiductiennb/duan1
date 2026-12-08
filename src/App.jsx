@@ -319,7 +319,7 @@ export default function App() {
     return watchDeadline(timer.deadline, setRemaining, expire);
   }, [timer]);
 
-  function chooseTrack(track, newQueue) {
+  function chooseTrack(track, newQueue, forcePlay = false) {
     if (timerRef.current?.mode === "track" && track.id !== current.id) {
       setTimer(null);
       toast("Đã hủy hẹn giờ hết bài vì bạn chuyển bài.");
@@ -327,7 +327,7 @@ export default function App() {
     widget.current?.pause();
     if (newQueue) setQueue(newQueue);
     if (track.id === current.id) {
-      togglePlay();
+      if (!forcePlay || !playing) togglePlay();
       return;
     }
     autoPlay.current = true;
@@ -596,6 +596,7 @@ export default function App() {
                 chooseTrack(
                   tracks.find((track) => track.id === mix.ids[0]),
                   mix.ids,
+                  true,
                 )
               }
             >
@@ -823,6 +824,7 @@ export default function App() {
                           chooseTrack(
                             tracks.find((track) => track.id === mix.ids[0]),
                             mix.ids,
+                            true,
                           )
                         }
                       >
@@ -847,6 +849,7 @@ export default function App() {
                           chooseTrack(
                             tracks.find((track) => track.id === mix.ids[0]),
                             mix.ids,
+                            true,
                           )
                         }
                       >
@@ -888,6 +891,7 @@ export default function App() {
                     chooseTrack(
                       visibleTracks[0],
                       visibleTracks.map((track) => track.id),
+                      true,
                     );
                 }}
               >

@@ -112,6 +112,11 @@ export default function App() {
   const [reload, setReload] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [sound, setSound] = useState(null);
+  const [recommendations, setRecommendations] = useState({
+    url: "",
+    results: [],
+    status: "idle",
+  });
   const [sounds, setSounds] = useState([]);
   const [soundIndex, setSoundIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -147,7 +152,8 @@ export default function App() {
   const finishRef = useRef(null);
   const autoPlay = useRef(false);
   const seeking = useRef(false);
-  const queue = useRef(sources);
+  const relatedRequest = useRef(null);
+  const playbackAction = useRef(0);
   const searchRequest = useRef(null);
   const title = sound?.title || source.title;
   const artist = sound?.user?.username || source.artist;
@@ -155,6 +161,8 @@ export default function App() {
     sound?.artwork_url?.replace("-large", "-t500x500") || source.cover;
   const isSaved = saved.some((item) => item.url === source.url);
   const playable = availableTracks(sounds);
+  const currentTrackUrl =
+    sound?.permalink_url || (source.url.includes("/sets/") ? "" : source.url);
   volumeRef.current = volume;
 
   const expire = useCallback(() => {
@@ -169,6 +177,7 @@ export default function App() {
   }, []);
 
   function playMusic() {
+    playbackAction.current++;
     if (status !== "ready") {
       setNotice("Nhấn nút phát trong khung SoundCloud khi nhạc tải xong.");
       return;
@@ -177,8 +186,8 @@ export default function App() {
     setExpired(false);
     widget.current?.play();
   }
-  const openSource = (entry, play = false, collection) => {
-    if (collection?.length) queue.current = collection;
+  const openSource = (entry, play = false) => {
+    playbackAction.current++;
     if (play) {
       expiredRef.current = false;
       setExpired(false);
@@ -194,19 +203,32 @@ export default function App() {
     setUrlInput("");
     setInputError("");
   };
-  nextSourceRef.current = () => {
-    const collection = queue.current;
-    const index = collection.findIndex((item) => item.url === source.url);
-    const nextSource = collection[(index + 1) % collection.length];
-    if (nextSource.url === source.url) {
-      if (playable[0]) playPlaylistTrack(playable[0]);
-      else {
-        widget.current?.seekTo(0);
-        playMusic();
-      }
-    } else openSource(nextSource, true);
+  nextSourceRef.current = async () => {
+    const request = relatedRequest.current;
+    const action = playbackAction.current;
+    if (!request || request.url !== currentTrackUrl) return;
+    const results = await request.promise;
+    if (
+      request.signal.aborted ||
+      action !== playbackAction.current ||
+      expiredRef.current
+    )
+      return;
+    if (timerRef.current && timerRef.current.deadline <= Date.now()) {
+      expire();
+      return;
+    }
+    if (!results.length) {
+      setNotice(
+        "SoundCloud chưa trả gợi ý cho bài này. Bấm Thử lại gợi ý hoặc chọn bài khác.",
+      );
+      return;
+    }
+    // Pick from SoundCloud's own recommendations, never the search result list.
+    openSource(results[Math.floor(Math.random() * results.length)], true);
   };
   function playPlaylistTrack(item) {
+    playbackAction.current++;
     expiredRef.current = false;
     setExpired(false);
     // Keep the already-playing album widget for tracks it has loaded. This
@@ -342,6 +364,7 @@ export default function App() {
             return;
           }
           setPlaying(true);
+          playbackAction.current++;
           update();
         });
         instance.bind(
@@ -412,6 +435,51 @@ export default function App() {
     );
     return () => request.abort();
   }, [source.url, collectionIds, reload]);
+  const loadRecommendations = useCallback((url) => {
+    relatedRequest.current?.abort();
+    if (!url) {
+      relatedRequest.current = null;
+      setRecommendations({ url: "", results: [], status: "idle" });
+      return;
+    }
+    const controller = new AbortController();
+    setRecommendations({ url, results: [], status: "loading" });
+    const promise = fetch(
+      `/api/recommendations?${new URLSearchParams({ url })}`,
+      { signal: controller.signal },
+    )
+      .then((response) => {
+        if (!response.ok) throw new Error("Unavailable");
+        return response.json();
+      })
+      .then((data) => {
+        const results = Array.isArray(data.results)
+          ? data.results.filter((item) => item.url !== url)
+          : [];
+        if (!controller.signal.aborted)
+          setRecommendations({
+            url,
+            results,
+            status: results.length ? "ready" : "empty",
+          });
+        return results;
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setRecommendations({ url, results: [], status: "error" });
+        return [];
+      });
+    relatedRequest.current = {
+      url,
+      promise,
+      signal: controller.signal,
+      abort: () => controller.abort(),
+    };
+  }, []);
+  useEffect(() => {
+    loadRecommendations(currentTrackUrl);
+    return () => relatedRequest.current?.abort();
+  }, [currentTrackUrl, loadRecommendations]);
   useEffect(() => {
     save("wc-volume", volume);
     widget.current?.setVolume(volume * 100);
@@ -453,12 +521,9 @@ export default function App() {
         playable.filter((item) => item.widgetIndex < soundIndex).at(-1),
       );
     } else {
-      const collection = queue.current;
-      const index = collection.findIndex((item) => item.url === source.url);
-      openSource(
-        collection[(index - 1 + collection.length) % collection.length],
-        true,
-      );
+      const previousSource = history.find((item) => item.url !== source.url);
+      if (previousSource) openSource(previousSource, true);
+      else seek(0);
     }
   };
   const mute = () => {
@@ -768,7 +833,7 @@ export default function App() {
                   <button
                     key={item.url}
                     className={`search-result ${source.url === item.url ? "selected" : ""}`}
-                    onClick={() => openSource(item, true, searchResults)}
+                    onClick={() => openSource(item, true)}
                     aria-label={`Phát ${item.title}`}
                   >
                     <span className="result-number">
@@ -925,6 +990,63 @@ export default function App() {
                   ))}
                 </section>
               )}
+              <section
+                className="tracklist"
+                aria-label="Gợi ý phát tiếp từ SoundCloud"
+              >
+                <div className="section-heading compact">
+                  <div>
+                    <span className="eyebrow orange">SOUNDCLOUD RADIO</span>
+                    <h2>Nghe tiếp theo gu này</h2>
+                  </div>
+                </div>
+                <p className="search-message">
+                  Hết bài hoặc playlist sẽ phát ngẫu nhiên từ gợi ý liên quan
+                  của SoundCloud, không lấy kết quả tìm kiếm.
+                </p>
+                {recommendations.status === "loading" && (
+                  <p className="search-message" role="status">
+                    Đang lấy gợi ý từ SoundCloud…
+                  </p>
+                )}
+                {["error", "empty"].includes(recommendations.status) && (
+                  <div className="search-message" role="status">
+                    <p>SoundCloud chưa trả gợi ý cho bài này.</p>
+                    <button
+                      className="search-retry"
+                      onClick={() => loadRecommendations(currentTrackUrl)}
+                    >
+                      Thử lại gợi ý
+                    </button>
+                  </div>
+                )}
+                {recommendations.results.map((item, index) => (
+                  <button
+                    key={item.url}
+                    className="search-result"
+                    onClick={() => openSource(item, true)}
+                    aria-label={`Phát gợi ý ${item.title}`}
+                  >
+                    <span className="result-number">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span className="result-art">
+                      {item.cover ? (
+                        <img src={item.cover} alt="" loading="lazy" />
+                      ) : (
+                        <AudioLines size={23} />
+                      )}
+                    </span>
+                    <span className="result-info">
+                      <strong>{item.title}</strong>
+                      <small>{item.artist} · SoundCloud gợi ý</small>
+                    </span>
+                    <span className="result-play">
+                      <Play size={18} fill="currentColor" />
+                    </span>
+                  </button>
+                ))}
+              </section>
             </div>
             <aside
               id="sleep-timer"

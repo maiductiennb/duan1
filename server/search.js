@@ -113,8 +113,60 @@ export function normalizeSearchQuery(query) {
   );
 }
 
+export async function recommendedSoundCloud(source) {
+  const page = new URL(source);
+  const key = `recommended:${page.origin}${page.pathname}`;
+  const cached = cache.get(key);
+  if (cached?.until > Date.now()) return cached.value;
+  page.pathname = `${page.pathname.replace(/\/$/, "")}/recommended`;
+  page.search = "";
+  page.hash = "";
+  const response = await fetch(page, {
+    signal: AbortSignal.timeout(10000),
+    headers: { accept: "text/html", "user-agent": "Wavecloud/1.0" },
+  });
+  if (!response.ok) throw new Error("Recommendations unavailable");
+  const results = await Promise.all(
+    parseSearch(await response.text())
+      .filter((item) => item.url !== source)
+      .map(metadata),
+  );
+  remember(cache, key, results, 50);
+  return results;
+}
+
 export async function searchMiddleware(req, res, next) {
   const url = new URL(req.url, "http://localhost");
+  if (url.pathname === "/api/recommendations") {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    const source = soundCloudUrl(url.searchParams.get("url") || "");
+    if (
+      req.method !== "GET" ||
+      !source ||
+      !["soundcloud.com", "www.soundcloud.com"].includes(
+        new URL(source).hostname,
+      ) ||
+      new URL(source).pathname.split("/").filter(Boolean).length !== 2
+    ) {
+      res.writeHead(400);
+      res.end(
+        JSON.stringify({ error: "Cần link bài hát SoundCloud công khai." }),
+      );
+      return true;
+    }
+    try {
+      res.end(JSON.stringify({ results: await recommendedSoundCloud(source) }));
+    } catch {
+      res.writeHead(502);
+      res.end(
+        JSON.stringify({
+          error: "Chưa tải được gợi ý SoundCloud. Bấm thử lại nhé.",
+        }),
+      );
+    }
+    return true;
+  }
   if (url.pathname === "/api/source") {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     const source = soundCloudUrl(url.searchParams.get("url") || "");

@@ -196,6 +196,7 @@ export default function App() {
     expiredRef.current = false;
     setExpired(false);
     if (standalone?.id === item.id) {
+      widget.current?.seekTo(0);
       playMusic();
       return;
     }
@@ -308,6 +309,7 @@ export default function App() {
           update();
           if (autoPlay.current && !expiredRef.current) {
             autoPlay.current = false;
+            instance.seekTo(0);
             instance.play();
           }
         });
@@ -484,6 +486,15 @@ export default function App() {
       true,
       sources,
     );
+    fetch(`/api/source?${new URLSearchParams({ url })}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((entry) => {
+        if (!entry?.title) return;
+        setSource((current) =>
+          current.url === url ? { ...current, ...entry } : current,
+        );
+      })
+      .catch(() => {});
   };
   const startTimer = (event) => {
     event.preventDefault();

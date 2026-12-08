@@ -32,6 +32,6 @@ The bottom bar controls SoundCloud play/pause, previous/next, seeking, volume/mu
 - Timing uses an absolute deadline and checks again on tab focus/visibility changes. An operating system that completely suspends the browser, particularly on a locked phone, can delay JavaScript and therefore delay the stop. Keep the browser active when exact timing matters.
 - The absolute timer deadline survives a page reload in this browser; an expired deadline immediately shows the stopped state. Reloading does not intentionally autoplay music. Custom minutes accept both a decimal dot and comma (`0.1` or `0,1` means six seconds).
 
-Artwork and audio come directly from SoundCloud. The starter sources are Forss, Tycho, ODESZA, and Bonobo, with public links in `src/data.js`. No copies of their audio are stored in this repository. Typography is Be Vietnam Pro; icons are Lucide.
+Artwork and audio come directly from SoundCloud. The starter sources are embeddable Forss songs and the Soulhack album, with public links in `src/data.js`; search can find any public artist. No copies of their audio are stored in this repository. Typography is Be Vietnam Pro; icons are Lucide.
 
 Integration reference: [SoundCloud Widget API](https://developers.soundcloud.com/docs/api/html5-widget).

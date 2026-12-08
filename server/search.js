@@ -112,6 +112,28 @@ export async function searchSoundCloud(query, type = "tracks") {
 
 export async function searchMiddleware(req, res, next) {
   const url = new URL(req.url, "http://localhost");
+  if (url.pathname === "/api/source") {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    const source = soundCloudUrl(url.searchParams.get("url") || "");
+    if (req.method !== "GET" || !source) {
+      res.writeHead(400);
+      res.end("{}");
+      return true;
+    }
+    const entry = await metadata({
+      url: source,
+      title: "",
+      artist: "SoundCloud",
+      cover: "",
+    });
+    if (!entry.title) {
+      res.writeHead(502);
+      res.end("{}");
+      return true;
+    }
+    res.end(JSON.stringify(entry));
+    return true;
+  }
   if (url.pathname === "/api/tracks") {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     if (req.method !== "GET") {

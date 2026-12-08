@@ -212,10 +212,13 @@ export default function App() {
     // Keep the already-playing album widget for tracks it has loaded. This
     // preserves browser playback permission instead of creating a new frame.
     if (!standalone && item.duration > 0) {
-      setSoundIndex(item.widgetIndex);
       widget.current?.skip(item.widgetIndex);
-      widget.current?.seekTo(0);
-      widget.current?.play();
+      widget.current?.getCurrentSoundIndex((index) => {
+        if (index !== item.widgetIndex) return;
+        setSoundIndex(index);
+        widget.current?.seekTo(0);
+        widget.current?.play();
+      });
       return;
     }
     if (standalone?.id === item.id) {

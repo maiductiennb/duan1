@@ -13,6 +13,7 @@ import {
   ListMusic,
   Menu,
   Moon,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -387,6 +388,15 @@ export default function App() {
     } else if (track) chooseTrack(track);
   }
   endedRef.current = () => nextTrack(1, true);
+
+  function toggleShuffle() {
+    setQueue((previous) =>
+      !shuffle
+        ? shuffledQueue(previous, current.id)
+        : tracks.map((track) => track.id).filter((id) => previous.includes(id)),
+    );
+    setShuffle(!shuffle);
+  }
 
   useEffect(() => {
     const handle = (event) => {
@@ -805,7 +815,8 @@ export default function App() {
                       setShowAll(!showAll);
                     }}
                   >
-                    {showAll ? "Thu gọn" : "Xem tất cả"} <ArrowRight size={16} />
+                    {showAll ? "Thu gọn" : "Xem tất cả"}{" "}
+                    <ArrowRight size={16} />
                   </button>
                 </div>
                 <div className={`mix-grid ${showAll ? "show-all" : ""}`}>
@@ -1094,6 +1105,74 @@ export default function App() {
               </button>
             </>
           )}
+          <div className="expanded-controls">
+            <div className="expanded-transport">
+              <IconButton
+                label="Phát ngẫu nhiên mở rộng"
+                aria-pressed={shuffle}
+                className={shuffle ? "control-active" : ""}
+                onClick={toggleShuffle}
+              >
+                <Shuffle size={19} />
+              </IconButton>
+              <IconButton
+                label="Bài trước mở rộng"
+                onClick={() => (elapsed > 3 ? seek(0) : nextTrack(-1))}
+              >
+                <SkipBack size={20} fill="currentColor" />
+              </IconButton>
+              <IconButton
+                label="Bài tiếp theo mở rộng"
+                onClick={() => nextTrack()}
+              >
+                <SkipForward size={20} fill="currentColor" />
+              </IconButton>
+              <IconButton
+                label={`Lặp lại mở rộng: ${repeat === "off" ? "tắt" : repeat === "all" ? "tất cả" : "một bài"}`}
+                className={repeat !== "off" ? "control-active" : ""}
+                onClick={() =>
+                  setRepeat(
+                    repeat === "off" ? "all" : repeat === "all" ? "one" : "off",
+                  )
+                }
+              >
+                <Repeat size={19} />
+                {repeat === "one" && <span className="repeat-one">1</span>}
+              </IconButton>
+              <IconButton
+                label="Danh sách phát mở rộng"
+                onClick={() => {
+                  setShowQueue(!showQueue);
+                  setExpanded(false);
+                }}
+              >
+                <ListMusic size={20} />
+              </IconButton>
+            </div>
+            <div className="expanded-volume">
+              <IconButton
+                label={volume ? "Tắt tiếng mở rộng" : "Bật tiếng mở rộng"}
+                onClick={() => {
+                  if (volume) {
+                    mutedVolume.current = volume;
+                    setVolume(0);
+                  } else setVolume(mutedVolume.current || 0.65);
+                }}
+              >
+                {volume ? <Volume2 size={19} /> : <VolumeX size={19} />}
+              </IconButton>
+              <input
+                aria-label="Âm lượng mở rộng"
+                type="range"
+                min="0"
+                max="1"
+                step=".01"
+                value={volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                style={{ "--progress": `${volume * 100}%` }}
+              />
+            </div>
+          </div>
         </section>
       )}
 
@@ -1136,16 +1215,7 @@ export default function App() {
               label="Phát ngẫu nhiên"
               aria-pressed={shuffle}
               className={shuffle ? "control-active" : ""}
-              onClick={() => {
-                setQueue((previous) =>
-                  !shuffle
-                    ? shuffledQueue(previous, current.id)
-                    : tracks
-                        .map((track) => track.id)
-                        .filter((id) => previous.includes(id)),
-                );
-                setShuffle(!shuffle);
-              }}
+              onClick={toggleShuffle}
             >
               <Shuffle size={17} />
             </IconButton>
@@ -1202,6 +1272,13 @@ export default function App() {
           </div>
         </div>
         <div className="player-tools">
+          <IconButton
+            className="mobile-player-options"
+            label="Tùy chọn phát"
+            onClick={() => setExpanded(!expanded)}
+          >
+            <MoreHorizontal size={20} />
+          </IconButton>
           <button
             className={`timer-button ${timer ? "control-active" : ""}`}
             aria-label="Hẹn giờ tắt"

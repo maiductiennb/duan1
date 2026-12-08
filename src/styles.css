@@ -2209,6 +2209,40 @@ input[type="range"]::-moz-range-thumb {
   display: block;
 }
 
+.mobile-player-options {
+  display: none;
+}
+.expanded-controls {
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.expanded-transport {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+}
+.expanded-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 9px auto 0;
+  max-width: 220px;
+}
+.queue-panel {
+  z-index: 66;
+}
+.now-expanded {
+  max-height: calc(100dvh - 135px);
+  overflow-y: auto;
+}
+@media (max-width: 900px) {
+  .player-tools > .mobile-player-options {
+    display: inline-flex;
+    width: 24px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

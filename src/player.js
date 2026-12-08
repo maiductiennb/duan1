@@ -36,6 +36,15 @@ export function remainingSeconds(deadline, now = Date.now()) {
   return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
+export function shuffledQueue(ids, currentId, random = Math.random) {
+  const rest = ids.filter((id) => id !== currentId);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return ids.includes(currentId) ? [currentId, ...rest] : rest;
+}
+
 // Absolute deadlines avoid drift when the browser throttles background tabs.
 export function watchDeadline(
   deadline,

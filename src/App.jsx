@@ -30,6 +30,7 @@ import {
   formatTime,
   makeDeadline,
   soundCloudUrl,
+  shuffledQueue,
   watchDeadline,
 } from "./player";
 
@@ -325,7 +326,8 @@ export default function App() {
       toast("Đã hủy hẹn giờ hết bài vì bạn chuyển bài.");
     }
     widget.current?.pause();
-    if (newQueue) setQueue(newQueue);
+    if (newQueue)
+      setQueue(shuffle ? shuffledQueue(newQueue, track.id) : newQueue);
     if (track.id === current.id) {
       if (!forcePlay || !playing) togglePlay();
       return;
@@ -377,11 +379,7 @@ export default function App() {
       setPlaying(false);
       return;
     }
-    const possibilities = queue.filter((id) => id !== current.id);
-    const nextId =
-      shuffle && possibilities.length
-        ? possibilities[Math.floor(Math.random() * possibilities.length)]
-        : queue[(index + direction + queue.length) % queue.length];
+    const nextId = queue[(index + direction + queue.length) % queue.length];
     const track = tracks.find((item) => item.id === nextId);
     if (track?.id === current.id) {
       audio.current.currentTime = 0;
@@ -1142,7 +1140,16 @@ export default function App() {
               label="Phát ngẫu nhiên"
               aria-pressed={shuffle}
               className={shuffle ? "control-active" : ""}
-              onClick={() => setShuffle(!shuffle)}
+              onClick={() => {
+                setQueue((previous) =>
+                  !shuffle
+                    ? shuffledQueue(previous, current.id)
+                    : tracks
+                        .map((track) => track.id)
+                        .filter((id) => previous.includes(id)),
+                );
+                setShuffle(!shuffle);
+              }}
             >
               <Shuffle size={17} />
             </IconButton>

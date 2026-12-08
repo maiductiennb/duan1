@@ -5,8 +5,18 @@ import {
   makeDeadline,
   remainingSeconds,
   soundCloudUrl,
+  shuffledQueue,
   watchDeadline,
 } from "./player.js";
+
+test("shuffle builds a complete queue with the current track first and no repeats", () => {
+  const ids = ["1", "2", "3", "4", "5", "6"];
+  const shuffled = shuffledQueue(ids, "2", () => 0);
+  assert.equal(shuffled[0], "2");
+  assert.deepEqual([...shuffled].sort(), ids);
+  assert.equal(new Set(shuffled).size, ids.length);
+  assert.deepEqual(ids, ["1", "2", "3", "4", "5", "6"]);
+});
 
 test("sleep timer validates bounds and supports fractional minutes", () => {
   assert.equal(makeDeadline(30, 1000), 1801000);

@@ -196,7 +196,14 @@ export default function App() {
   nextSourceRef.current = () => {
     const collection = queue.current;
     const index = collection.findIndex((item) => item.url === source.url);
-    openSource(collection[(index + 1) % collection.length], true);
+    const nextSource = collection[(index + 1) % collection.length];
+    if (nextSource.url === source.url) {
+      if (playable[0]) playPlaylistTrack(playable[0]);
+      else {
+        widget.current?.seekTo(0);
+        playMusic();
+      }
+    } else openSource(nextSource, true);
   };
   function playPlaylistTrack(item) {
     expiredRef.current = false;

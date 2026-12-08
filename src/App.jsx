@@ -29,16 +29,22 @@ import {
   watchDeadline,
 } from "./player";
 
-const read = (key, fallback) => {
+const read = (key, fallback, session = false) => {
   try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    return (
+      JSON.parse((session ? sessionStorage : localStorage).getItem(key)) ??
+      fallback
+    );
   } catch {
     return fallback;
   }
 };
-const save = (key, value) => {
+const save = (key, value, session = false) => {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    (session ? sessionStorage : localStorage).setItem(
+      key,
+      JSON.stringify(value),
+    );
   } catch {
     /* Storage is optional. */
   }
@@ -120,7 +126,7 @@ export default function App() {
   const [choice, setChoice] = useState(30);
   const [custom, setCustom] = useState("");
   const [timer, setTimer] = useState(() => {
-    const value = read("wc-sc-timer", null);
+    const value = read("wc-sc-timer", null, true);
     return Number.isFinite(value?.deadline) && makeDeadline(value?.minutes)
       ? value
       : null;
@@ -379,7 +385,7 @@ export default function App() {
   }, [volume]);
   useEffect(() => save("wc-sc-saved", saved), [saved]);
   useEffect(() => save("wc-sc-history", history), [history]);
-  useEffect(() => save("wc-sc-timer", timer), [timer]);
+  useEffect(() => save("wc-sc-timer", timer, true), [timer]);
   useEffect(() => {
     setHistory((previous) =>
       [source, ...previous.filter((item) => item.url !== source.url)].slice(

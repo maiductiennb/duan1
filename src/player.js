@@ -14,9 +14,11 @@ export function soundCloudUrl(input) {
     )
       return null;
     const segments = url.pathname.split("/").filter(Boolean);
+    if (url.username || url.password || (url.port && url.port !== "443"))
+      return null;
     if (
       url.hostname !== "on.soundcloud.com" &&
-      (segments.length < 2 || segments[1] === "sets")
+      (segments.length < 2 || (segments[1] === "sets" && segments.length !== 3))
     )
       return null;
     if (!segments.length) return null;
@@ -34,15 +36,6 @@ export function makeDeadline(minutes, now = Date.now()) {
 
 export function remainingSeconds(deadline, now = Date.now()) {
   return Math.max(0, Math.ceil((deadline - now) / 1000));
-}
-
-export function shuffledQueue(ids, currentId, random = Math.random) {
-  const rest = ids.filter((id) => id !== currentId);
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [rest[i], rest[j]] = [rest[j], rest[i]];
-  }
-  return ids.includes(currentId) ? [currentId, ...rest] : rest;
 }
 
 // Absolute deadlines avoid drift when the browser throttles background tabs.

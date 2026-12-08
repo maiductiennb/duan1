@@ -1,60 +1,37 @@
 # Wavecloud
 
-A Vietnamese, Spotify-inspired music player with a SoundCloud link player and a sleep timer. Built with React and Vite; no account, API key, or backend is needed.
+A Vietnamese, Spotify-inspired shell for **real SoundCloud music**, with an official embedded player and a sleep timer. No local music library, audio downloads, reuploads, SoundCloud API key, or backend.
 
-## Run locally
+## Run
 
-Requires Node.js 20.19+ or 22.12+ (Node.js 24 recommended).
+Node.js 20.19+ or 22.12+ is required; Node.js 24 is recommended.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open the URL Vite prints. To run the production build:
+For production: `npm run build` then `npm start` (listens on `0.0.0.0:4173`). Verification: `npm test`, `npm run format:check`, and `npm run build`. No pre-commit hooks are present.
 
-```sh
-npm run build
-npm start
-```
+## Listen
 
-The production preview listens on `0.0.0.0:4173`. Run `npm test` for the timer and URL-validation tests. There are no pre-commit hooks in this repository.
+1. The page opens the public **Soulhack** album by Forss in SoundCloud's official widget. Press Play in the widget or the bottom player bar. Music streams directly from SoundCloud.
+2. Pick another real SoundCloud source from the cards, or paste a public track/playlist link into the link field. Short `on.soundcloud.com` links are accepted too.
+3. Set a timer for 15, 30, 45, or 60 minutes, or enter 0.1–180 custom minutes. Click **Bắt đầu hẹn giờ**. `0.1` minutes is useful for a six-second test.
 
-## First-version features
+Music continues into the next song in the playlist. At the end of a collection, Wavecloud continues with another featured SoundCloud source (or loops the collection when Repeat is enabled). **Only the timer deadline stops the music.** Moving between tracks or sources does not reset the deadline. You can cancel or replace the timer without stopping playback.
 
-- Responsive Vietnamese interface, discovery mixes, genre filters, and accent-insensitive search.
-- Six bundled, original ambient music previews that work without an external music service.
-- Play/pause, previous/next, seeking, volume/mute, shuffle, repeat, queue, and the spacebar shortcut.
-- Liked songs, listening history, and volume stored locally in this browser.
-- Public SoundCloud **track** links played through SoundCloud's official embedded widget; supports player controls and the sleep timer without an API key.
-- Sleep timer: 15, 30, 45, or 60 minutes, custom 0.1–180 minutes, or stop at the end of the current track. Cancel or replace any timer. Switching tracks cancels an end-of-track timer.
-- Home-screen manifest and PNG icons; no service worker is registered.
+The bottom bar controls SoundCloud play/pause, previous/next, seeking, volume/mute, collection repeat, and saved sources. Playlist tracks also appear below the embed. Saved sources, recently opened links, and volume are stored only in this browser.
 
-## Try it
+## Scope and limits
 
-1. Click **Nghe ngay** to play a bundled demo. Use the heart, genre chips, search, or queue to explore.
-2. Click the moon icon in the player bar, select a preset or custom minutes, and click **Bắt đầu hẹn giờ**. For a quick check, use `0.1` minutes (six seconds).
-3. Choose **Mở SoundCloud**, paste a public track URL, and click **Mở bài hát**. Use the play button inside the official widget for the first play if your browser blocks autoplay.
+- Only the official SoundCloud music widget is embedded, not the SoundCloud website. The visible frame preserves attribution and browser playback permissions.
+- A curated set of actual SoundCloud links is provided, not a fake catalog or live SoundCloud search. Paste another public song or playlist to listen to your own selections. There is no upload or download feature.
+- Network access and a public embeddable source are required. SoundCloud can impose region, account, preview, advertising, or availability restrictions. A track may become unavailable later. The first play can require clicking inside the widget because of browser autoplay rules.
+- The timer pauses the embedded SoundCloud player; it does not shut down the device or control SoundCloud in another tab. After expiry an explicit **Tiếp tục nghe** action resumes music, preventing an automatic playlist advance from restarting it.
+- Timing uses an absolute deadline and checks again on tab focus/visibility changes. An operating system that completely suspends the browser, particularly on a locked phone, can delay JavaScript and therefore delay the stop. Keep the browser active when exact timing matters.
+- Timers do not survive a page reload. Reloading also does not autoplay music.
 
-## Scope and limitations
+Artwork and audio come directly from SoundCloud. The starter sources are Forss, Tycho, ODESZA, and Bonobo, with public links in `src/data.js`. No copies of their audio are stored in this repository. Typography is Be Vietnam Pro; icons are Lucide.
 
-This is an independent first-version player, not an official SoundCloud product. The bundled demos are original synthesized previews, not commercial songs. The featured mixes are local demo collections, not live charts or a full SoundCloud catalog. There is no login, upload, remote search, or cloud synchronization.
-
-SoundCloud playback needs an internet connection and a track that permits embedding in the viewer's region. Private tracks and playlists are not supported. SoundCloud's own ads, restrictions, or sign-in requirements can still apply. Widget metadata is used only in memory. The embedded widget remains visible for attribution and browser playback permissions.
-
-The sleep timer pauses playback; it does not shut down the device. It uses an absolute deadline and rechecks on tab visibility/focus to avoid countdown drift. Browsers or operating systems that suspend the page completely (especially on a locked phone) can delay JavaScript until the page resumes, so exact locked-screen timing is not guaranteed. Timers do not survive page reloads; playback does not autoplay after a reload either.
-
-## Assets
-
-`public/audio/*.mp3` are original Wavecloud synthetic ambient previews generated by `scripts/generate-demo.py` (Python standard library plus FFmpeg, only needed to regenerate them). They may be freely reused with this project. The checked-in MP3s are sufficient to run the app.
-
-Landscape photography is from [Unsplash](https://unsplash.com/license), downloaded and served locally. Photo identifiers:
-
-- Sunset/hero: `photo-1472120435266-53107fd0c44a`
-- Rain: `photo-1515694346937-94d85e41e6f0`
-- Forest: `photo-1441974231531-c6227db76b6e`
-- City: `photo-1519501025264-65ba15a82390`
-- Desert: `photo-1509316785289-025f5b846b35`
-- Stars: `photo-1462331940025-496dfbfc7564`
-
-Typography: Be Vietnam Pro via Google Fonts, with a sans-serif fallback. Icons: Lucide. SoundCloud integration follows the [official Widget API](https://developers.soundcloud.com/docs/api/html5-widget).
+Integration reference: [SoundCloud Widget API](https://developers.soundcloud.com/docs/api/html5-widget).

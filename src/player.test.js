@@ -5,18 +5,8 @@ import {
   makeDeadline,
   remainingSeconds,
   soundCloudUrl,
-  shuffledQueue,
   watchDeadline,
 } from "./player.js";
-
-test("shuffle builds a complete queue with the current track first and no repeats", () => {
-  const ids = ["1", "2", "3", "4", "5", "6"];
-  const shuffled = shuffledQueue(ids, "2", () => 0);
-  assert.equal(shuffled[0], "2");
-  assert.deepEqual([...shuffled].sort(), ids);
-  assert.equal(new Set(shuffled).size, ids.length);
-  assert.deepEqual(ids, ["1", "2", "3", "4", "5", "6"]);
-});
 
 test("sleep timer validates bounds and supports fractional minutes", () => {
   assert.equal(makeDeadline(30, 1000), 1801000);
@@ -97,7 +87,7 @@ test("canceling or replacing a timer prevents the old expiration callback", () =
   assert.equal(expired, false);
 });
 
-test("SoundCloud accepts public HTTPS track links, not unrelated hosts or playlists", () => {
+test("SoundCloud accepts public HTTPS tracks and playlists, not unrelated hosts", () => {
   assert.equal(
     soundCloudUrl(" https://soundcloud.com/artist/track "),
     "https://soundcloud.com/artist/track",
@@ -106,13 +96,18 @@ test("SoundCloud accepts public HTTPS track links, not unrelated hosts or playli
     soundCloudUrl("https://on.soundcloud.com/example"),
     "https://on.soundcloud.com/example",
   );
+  assert.equal(
+    soundCloudUrl("https://soundcloud.com/forss/sets/soulhack"),
+    "https://soundcloud.com/forss/sets/soulhack",
+  );
   for (const input of [
     "javascript:alert(1)",
     "https://evil.test/track",
     "https://soundcloud.com.evil.test/a/b",
     "http://soundcloud.com/a/b",
     "https://soundcloud.com/artist",
-    "https://soundcloud.com/a/sets/list",
+    "https://soundcloud.com/a/sets",
+    "https://user:pass@soundcloud.com/a/b",
   ])
     assert.equal(soundCloudUrl(input), null);
 });

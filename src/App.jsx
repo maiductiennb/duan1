@@ -685,7 +685,7 @@ export default function App() {
                   <span />
                 </div>
               )}
-              <form onSubmit={startTimer}>
+              <form onSubmit={startTimer} noValidate>
                 <div className="timer-options">
                   {[15, 30, 45, 60].map((minutes) => (
                     <button
@@ -717,7 +717,7 @@ export default function App() {
                     type="number"
                     min="0.1"
                     max="180"
-                    step="0.1"
+                    step="any"
                     placeholder="1–180"
                     value={custom}
                     onClick={() => {

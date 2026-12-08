@@ -803,16 +803,12 @@ export default function App() {
                     className="text-button"
                     onClick={() => {
                       setShowAll(!showAll);
-                      document.getElementById("track-section")?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
                     }}
                   >
-                    Xem tất cả <ArrowRight size={16} />
+                    {showAll ? "Thu gọn" : "Xem tất cả"} <ArrowRight size={16} />
                   </button>
                 </div>
-                <div className="mix-grid">
+                <div className={`mix-grid ${showAll ? "show-all" : ""}`}>
                   {mixes.map((mix) => (
                     <article className="mix-card" key={mix.title}>
                       <button

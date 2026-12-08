@@ -2205,6 +2205,10 @@ input[type="range"]::-moz-range-thumb {
     font-size: 23px;
   }
 }
+.mix-grid.show-all .mix-card {
+  display: block;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

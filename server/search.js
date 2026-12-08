@@ -91,14 +91,7 @@ export async function searchSoundCloud(query, type = "tracks") {
   );
   // SoundCloud's public HTML search mishandles some accented Vietnamese queries.
   // Its accent-insensitive index returns clean, relevant matches for plain text.
-  upstream.searchParams.set(
-    "q",
-    query
-      .normalize("NFD")
-      .replace(/\p{M}/gu, "")
-      .replace(/đ/g, "d")
-      .replace(/Đ/g, "D"),
-  );
+  upstream.searchParams.set("q", normalizeSearchQuery(query));
   const response = await fetch(upstream, {
     signal: AbortSignal.timeout(10000),
     headers: { accept: "text/html", "user-agent": "Wavecloud/1.0" },
@@ -108,6 +101,16 @@ export async function searchSoundCloud(query, type = "tracks") {
   const results = await Promise.all(items.map(metadata));
   remember(cache, key, results, 50);
   return results;
+}
+
+export function normalizeSearchQuery(query) {
+  return query.replace(/\p{Script=Latin}\p{M}*/gu, (part) =>
+    part
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D"),
+  );
 }
 
 export async function searchMiddleware(req, res, next) {

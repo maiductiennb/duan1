@@ -153,9 +153,11 @@ export default function App() {
     playbackAction.current++;
     expiredRef.current = false;
     setExpired(false);
-    if (status === "error")
-      player.current?.load(source.url, { auto_play: true });
-    else player.current?.play();
+    if (status === "error") {
+      const selected = playable.find((item) => item.widgetIndex === soundIndex);
+      if (selected) playPlaylistTrack(selected);
+      else player.current?.load(source.url, { auto_play: true });
+    } else player.current?.play();
   }
   const openSource = (entry, play = false) => {
     playbackAction.current++;

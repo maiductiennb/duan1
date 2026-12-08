@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { searchMiddleware } from "./search.js";
+import { playbackMiddleware } from "./playback.js";
 
 const root = fileURLToPath(new URL("../dist/", import.meta.url));
 const args = process.argv.slice(2);
@@ -22,6 +23,7 @@ const mime = {
 };
 const server = createServer(async (req, res) => {
   try {
+    if (await playbackMiddleware(req, res)) return;
     if (await searchMiddleware(req, res)) return;
     if (!["GET", "HEAD"].includes(req.method)) {
       res.writeHead(405);

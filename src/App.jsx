@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { sources } from "./data";
+import { createAudioPlayer } from "./audio-player";
 import {
   availableTracks,
   formatTime,
@@ -72,34 +73,8 @@ const IconButton = ({ label, children, className = "", ...props }) => (
     {children}
   </button>
 );
-let sdkPromise;
-function loadSoundCloud() {
-  if (window.SC?.Widget) return Promise.resolve(window.SC);
-  if (!sdkPromise)
-    sdkPromise = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://w.soundcloud.com/player/api.js";
-      script.onload = () => {
-        if (window.SC?.Widget) resolve(window.SC);
-        else {
-          sdkPromise = null;
-          script.remove();
-          reject(new Error("SoundCloud chưa sẵn sàng. Hãy thử lại."));
-        }
-      };
-      script.onerror = () => {
-        sdkPromise = null;
-        script.remove();
-        reject(new Error("Không kết nối được SoundCloud. Hãy thử tải lại."));
-      };
-      document.head.appendChild(script);
-    });
-  return sdkPromise;
-}
-
 export default function App() {
   const [source, setSource] = useState(sources[0]);
-  const [standalone, setStandalone] = useState(null);
   const [urlInput, setUrlInput] = useState("");
   const [inputError, setInputError] = useState("");
   const [searchType, setSearchType] = useState("tracks");
@@ -109,7 +84,6 @@ export default function App() {
   const [searchError, setSearchError] = useState("");
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [sound, setSound] = useState(null);
   const [recommendations, setRecommendations] = useState({
@@ -142,15 +116,14 @@ export default function App() {
   );
   const [expired, setExpired] = useState(false);
   const [notice, setNotice] = useState("");
-  const iframe = useRef(null);
-  const widget = useRef(null);
+  const audio = useRef(null);
+  const player = useRef(null);
   const timerRef = useRef(timer);
   const expiredRef = useRef(false);
   const volumeRef = useRef(volume);
   const mutedVolume = useRef(volume || 0.65);
   const nextSourceRef = useRef(null);
   const finishRef = useRef(null);
-  const autoPlay = useRef(false);
   const seeking = useRef(false);
   const relatedRequest = useRef(null);
   const playbackAction = useRef(0);
@@ -168,7 +141,7 @@ export default function App() {
   const expire = useCallback(() => {
     expiredRef.current = true;
     timerRef.current = null;
-    widget.current?.pause();
+    player.current?.pause();
     setPlaying(false);
     setExpired(true);
     setTimer(null);
@@ -178,13 +151,11 @@ export default function App() {
 
   function playMusic() {
     playbackAction.current++;
-    if (status !== "ready") {
-      setNotice("Nhấn nút phát trong khung SoundCloud khi nhạc tải xong.");
-      return;
-    }
     expiredRef.current = false;
     setExpired(false);
-    widget.current?.play();
+    if (status === "error")
+      player.current?.load(source.url, { auto_play: true });
+    else player.current?.play();
   }
   const openSource = (entry, play = false) => {
     playbackAction.current++;
@@ -196,9 +167,11 @@ export default function App() {
       if (play) playMusic();
       return;
     }
-    autoPlay.current = play;
-    widget.current?.pause();
-    setStandalone(null);
+    setSound(null);
+    setSounds([]);
+    setSoundIndex(0);
+    // Start in the actual click handler, before React effects or network awaits.
+    player.current?.load(entry.url, { auto_play: play });
     setSource(entry);
     setUrlInput("");
     setInputError("");
@@ -231,26 +204,9 @@ export default function App() {
     playbackAction.current++;
     expiredRef.current = false;
     setExpired(false);
-    // Keep the already-playing album widget for tracks it has loaded. This
-    // preserves browser playback permission instead of creating a new frame.
-    if (!standalone && item.duration > 0) {
-      widget.current?.skip(item.widgetIndex);
-      widget.current?.getCurrentSoundIndex((index) => {
-        if (index !== item.widgetIndex) return;
-        setSoundIndex(index);
-        widget.current?.seekTo(0);
-        widget.current?.play();
-      });
-      return;
-    }
-    if (standalone?.id === item.id) {
-      widget.current?.seekTo(0);
-      playMusic();
-      return;
-    }
-    autoPlay.current = true;
-    widget.current?.pause();
-    setStandalone({ id: item.id, index: item.widgetIndex });
+    setSound(item);
+    setSoundIndex(item.widgetIndex);
+    player.current?.skip(item.widgetIndex);
   }
   finishRef.current = () => {
     if (
@@ -260,8 +216,7 @@ export default function App() {
       expire();
       return;
     }
-    // Advance explicitly: SoundCloud can stop at its last hydrated song even
-    // when getSounds includes more ID-only, unplayable entries.
+    // Reuse the same audio element for the next song, including ID-only rows.
     const nextTrack = playable.find((item) => item.widgetIndex > soundIndex);
     if (nextTrack) {
       playPlaylistTrack(nextTrack);
@@ -273,152 +228,69 @@ export default function App() {
   };
 
   useEffect(() => {
-    let disposed = false;
-    let instance;
-    setStatus("loading");
-    setError("");
-    setPlaying(false);
-    setSound(null);
-    if (!standalone) setSounds([]);
-    setSoundIndex(standalone?.index || 0);
-    setElapsed(0);
-    setDuration(0);
-    const timeout = setTimeout(() => {
-      if (!disposed) {
-        setStatus("error");
-        setError(
-          "SoundCloud tải hơi lâu. Kiểm tra mạng hoặc thử một link khác.",
-        );
-      }
-    }, 20000);
-    loadSoundCloud()
-      .then((SC) => {
-        if (disposed || !iframe.current) return;
-        instance = SC.Widget(iframe.current);
-        widget.current = instance;
-        const targetUrl = standalone
-          ? `https://api.soundcloud.com/tracks/${standalone.id}`
-          : source.url;
-        if (new URL(iframe.current.src).searchParams.get("url") !== targetUrl) {
-          // Use the official in-place loader with autoplay requested at load
-          // time; do not replace the iframe's browsing context between songs.
-          instance.load(encodeURIComponent(targetUrl), {
-            auto_play: autoPlay.current,
-            visual: true,
-            show_comments: false,
-            show_reposts: false,
-            show_user: true,
-            download: false,
-            buying: false,
-          });
-        }
-        const update = () => {
-          instance.getCurrentSound((value) => {
-            if (!disposed) {
-              setSound(value);
-              setDuration((value?.duration || 0) / 1000);
-            }
-          });
-          instance.getCurrentSoundIndex((value) => {
-            if (disposed) return;
-            const trackIndex = standalone?.index ?? value;
-            setSoundIndex(trackIndex);
-            // SoundCloud initially returns ID-only records after the first
-            // few songs. Merge metadata as each song becomes available.
-            instance.getCurrentSound((current) => {
-              if (disposed || !current) return;
-              setSounds((previous) =>
-                previous.map((item, index) =>
-                  index === trackIndex ? { ...item, ...current } : item,
-                ),
-              );
-            });
-          });
-        };
-        instance.bind(SC.Widget.Events.READY, () => {
-          if (disposed) return;
-          clearTimeout(timeout);
-          setStatus("ready");
-          setError("");
-          instance.setVolume(volumeRef.current * 100);
-          if (!standalone)
-            instance.getSounds((value) => {
-              if (disposed) return;
-              const entries = Array.isArray(value) ? value : [];
-              setSounds(entries);
-            });
-          update();
-          if (autoPlay.current && !expiredRef.current) {
-            autoPlay.current = false;
-            instance.seekTo(0);
-            instance.play();
-          }
-        });
-        instance.bind(SC.Widget.Events.PLAY, () => {
-          if (disposed) return;
-          if (
-            expiredRef.current ||
-            (timerRef.current && timerRef.current.deadline <= Date.now())
-          ) {
-            expire();
-            return;
-          }
-          setPlaying(true);
-          playbackAction.current++;
-          update();
-        });
-        instance.bind(
-          SC.Widget.Events.PAUSE,
-          () => !disposed && setPlaying(false),
-        );
-        instance.bind(
-          SC.Widget.Events.PLAY_PROGRESS,
-          (event) =>
-            !disposed &&
-            !seeking.current &&
-            setElapsed(event.currentPosition / 1000),
-        );
-        instance.bind(
-          SC.Widget.Events.FINISH,
-          () => !disposed && finishRef.current?.(),
-        );
-        instance.bind(SC.Widget.Events.ERROR, () => {
-          if (!disposed) {
-            clearTimeout(timeout);
-            setStatus("error");
-            setPlaying(false);
-            setError(
-              "Bài này không phát được tại đây. Thử bài khác hoặc dán playlist công khai.",
-            );
-          }
-        });
-      })
-      .catch((err) => {
-        if (!disposed) {
-          clearTimeout(timeout);
-          setStatus("error");
-          setError(err.message);
-        }
+    const instance = createAudioPlayer(audio.current);
+    player.current = instance;
+    const update = () => {
+      instance.getCurrentSound((value) => {
+        setSound(value);
+        setDuration((value?.duration || 0) / 1000);
       });
-    return () => {
-      disposed = true;
-      clearTimeout(timeout);
-      if (instance && window.SC)
-        Object.values(window.SC.Widget.Events).forEach((event) => {
-          try {
-            instance.unbind(event);
-          } catch {
-            /* The removed frame already stopped audio. */
-          }
-        });
-      widget.current = null;
+      instance.getCurrentSoundIndex(setSoundIndex);
     };
-  }, [source.url, standalone?.id, reload, expire]);
+    instance.bind("LOADING", () => {
+      setStatus("loading");
+      setError("");
+      setPlaying(false);
+      setElapsed(0);
+      setDuration(0);
+    });
+    instance.bind("READY", () => {
+      setStatus("ready");
+      setError("");
+      instance.setVolume(volumeRef.current * 100);
+      instance.getSounds((value) =>
+        setSounds((previous) =>
+          value.map((item) => ({
+            ...previous.find((old) => old.id === item.id),
+            ...item,
+          })),
+        ),
+      );
+      update();
+    });
+    instance.bind("PLAY", () => {
+      if (
+        expiredRef.current ||
+        (timerRef.current && timerRef.current.deadline <= Date.now())
+      ) {
+        expire();
+        return;
+      }
+      setPlaying(true);
+      playbackAction.current++;
+      update();
+    });
+    instance.bind("PAUSE", () => setPlaying(false));
+    instance.bind("PLAY_PROGRESS", (event) => {
+      if (!seeking.current) setElapsed(event.currentPosition / 1000);
+    });
+    instance.bind("FINISH", () => finishRef.current?.());
+    instance.bind("ERROR", (message) => {
+      setStatus("error");
+      setPlaying(false);
+      setError(message);
+    });
+    instance.load(sources[0].url);
+    return () => {
+      instance.destroy();
+      player.current = null;
+    };
+  }, [expire]);
   const collectionIds = sounds.map((item) => item.id).join(",");
   useEffect(() => {
     if (!collectionIds) return;
     const request = new AbortController();
-    // Batch progress is independent of metadata success and each song's iframe.
+    // Metadata hydration does not interrupt the persistent audio element.
     hydrateTrackMetadata(
       sounds.filter((item) => !item.title && item.id).map((item) => item.id),
       (tracks) => {
@@ -434,7 +306,7 @@ export default function App() {
       request.signal,
     );
     return () => request.abort();
-  }, [source.url, collectionIds, reload]);
+  }, [source.url, collectionIds]);
   const loadRecommendations = useCallback((url) => {
     relatedRequest.current?.abort();
     if (!url) {
@@ -482,7 +354,7 @@ export default function App() {
   }, [currentTrackUrl, loadRecommendations]);
   useEffect(() => {
     save("wc-volume", volume);
-    widget.current?.setVolume(volume * 100);
+    player.current?.setVolume(volume * 100);
   }, [volume]);
   useEffect(() => save("wc-sc-saved", saved), [saved]);
   useEffect(() => save("wc-sc-history", history), [history]);
@@ -505,7 +377,7 @@ export default function App() {
   }, [notice]);
 
   const seek = (seconds) => {
-    widget.current?.seekTo(seconds * 1000);
+    player.current?.seekTo(seconds * 1000);
     setElapsed(seconds);
   };
   const next = () => {
@@ -883,7 +755,7 @@ export default function App() {
                         ·{" "}
                         {playable.length > 1
                           ? `${playable.length} bài sẵn sàng`
-                          : "Trình phát chính thức"}
+                          : "Phát trực tiếp từ SoundCloud"}
                       </span>
                     </p>
                   </div>
@@ -911,13 +783,46 @@ export default function App() {
                   </div>
                 </div>
                 <div className="embed-wrap">
-                  <iframe
-                    key={reload}
-                    ref={iframe}
-                    title="Trình phát nhạc SoundCloud"
-                    allow="autoplay"
-                    src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(sources[0].url)}&color=%23ff743f&auto_play=false&visual=true&show_comments=false&show_reposts=false&show_user=true&download=false&buying=false`}
+                  <audio
+                    ref={audio}
+                    preload="metadata"
+                    playsInline
+                    crossOrigin="anonymous"
                   />
+                  <div className="now-playing-art">
+                    {cover && <img className="hero-cover" src={cover} alt="" />}
+                    <div className="hero-shade" />
+                    <a
+                      className="soundcloud-credit"
+                      href={sound?.permalink_url || source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <AudioLines size={22} /> SOUNDCLOUD{" "}
+                      <ExternalLink size={13} />
+                    </a>
+                    <div className="hero-track">
+                      <span className="eyebrow">
+                        {playing ? "ĐANG PHÁT" : "SẴN SÀNG ĐỂ NGHE"}
+                      </span>
+                      <h3>{title}</h3>
+                      <p>{artist}</p>
+                      <button
+                        className="hero-play"
+                        aria-label={playing ? "Tạm dừng nhạc" : `Phát ${title}`}
+                        onClick={() =>
+                          playing ? player.current?.pause() : playMusic()
+                        }
+                      >
+                        {playing ? (
+                          <Pause size={27} fill="currentColor" />
+                        ) : (
+                          <Play size={27} fill="currentColor" />
+                        )}
+                        {playing ? "Tạm dừng" : "Nghe ngay"}
+                      </button>
+                    </div>
+                  </div>
                   {expired && (
                     <div className="expired-overlay">
                       <span className="moon-disc">
@@ -942,12 +847,10 @@ export default function App() {
                         ? "Đang kết nối SoundCloud…"
                         : playing
                           ? "Đang phát trực tiếp từ SoundCloud"
-                          : "Nhấn phát trong khung SoundCloud để nghe nhạc")}
+                          : "Chọn bài hoặc nhấn Phát để nghe nhạc")}
                   </span>
                   {status === "error" && (
-                    <button onClick={() => setReload((value) => value + 1)}>
-                      Thử lại
-                    </button>
+                    <button onClick={playMusic}>Thử lại</button>
                   )}
                 </div>
               </section>
@@ -1287,7 +1190,7 @@ export default function App() {
             <button
               className="main-play"
               aria-label={playing ? "Tạm dừng" : "Phát nhạc"}
-              onClick={() => (playing ? widget.current?.pause() : playMusic())}
+              onClick={() => (playing ? player.current?.pause() : playMusic())}
               disabled={status !== "ready"}
             >
               {playing ? (

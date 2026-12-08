@@ -51,7 +51,6 @@ const storedSources = (key) => {
             soundCloudUrl(item.url || "") &&
             typeof item.title === "string",
         )
-        .slice(0, 30)
     : [];
 };
 const IconButton = ({ label, children, className = "", ...props }) => (

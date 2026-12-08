@@ -301,11 +301,15 @@ export default function App() {
     return () => {
       disposed = true;
       clearTimeout(timeout);
-      instance?.pause();
       if (instance && window.SC)
-        Object.values(window.SC.Widget.Events).forEach((event) =>
-          instance.unbind(event),
-        );
+        Object.values(window.SC.Widget.Events).forEach((event) => {
+          try {
+            instance.unbind(event);
+          } catch {
+            // The SDK clears its callback before messaging the iframe, which
+            // React may already have detached. Removing the frame stops audio.
+          }
+        });
       widget.current = null;
     };
   }, [current.id, isSC]);

@@ -26,6 +26,16 @@
 .search-panel h2 {
   overflow-wrap: anywhere;
 }
+.section-heading > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.section-heading h2 {
+  overflow-wrap: anywhere;
+}
+.heading-actions {
+  flex-shrink: 0;
+}
 .search-filters {
   display: flex;
   align-items: center;

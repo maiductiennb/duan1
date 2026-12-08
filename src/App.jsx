@@ -1276,13 +1276,15 @@ export default function App() {
           </div>
         </div>
         <div className="player-tools">
-          <IconButton
-            className="mobile-player-options"
-            label="Tùy chọn phát"
-            onClick={() => setExpanded(!expanded)}
-          >
-            <MoreHorizontal size={20} />
-          </IconButton>
+          {!isSC && (
+            <IconButton
+              className="mobile-player-options"
+              label="Tùy chọn phát"
+              onClick={() => setExpanded(!expanded)}
+            >
+              <MoreHorizontal size={20} />
+            </IconButton>
+          )}
           <button
             className={`timer-button ${timer ? "control-active" : ""}`}
             aria-label="Hẹn giờ tắt"

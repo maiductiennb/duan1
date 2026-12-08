@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   AudioLines,
@@ -194,7 +194,7 @@ export default function App() {
     setTimer(null);
     toast("Đã dừng nhạc theo hẹn giờ. Chúc bạn ngủ ngon!");
   };
-  const closeModal = () => setModal(null);
+  const closeModal = useCallback(() => setModal(null), []);
 
   useEffect(() => {
     if (notice) {
@@ -800,12 +800,10 @@ export default function App() {
                     className="text-button"
                     onClick={() => {
                       setShowAll(!showAll);
-                      document
-                        .getElementById("track-section")
-                        ?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        });
+                      document.getElementById("track-section")?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      });
                     }}
                   >
                     Xem tất cả <ArrowRight size={16} />

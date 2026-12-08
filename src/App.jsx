@@ -240,7 +240,6 @@ export default function App() {
   useEffect(() => {
     let disposed = false;
     let instance;
-    const metadataRequest = new AbortController();
     setStatus("loading");
     setError("");
     setPlaying(false);
@@ -296,37 +295,6 @@ export default function App() {
               if (disposed) return;
               const entries = Array.isArray(value) ? value : [];
               setSounds(entries);
-              const ids = entries
-                .filter((item) => !item.title && item.id)
-                .map((item) => item.id);
-              const hydrate = async () => {
-                for (
-                  let offset = 0;
-                  offset < ids.length && !disposed;
-                  offset += 50
-                ) {
-                  try {
-                    const response = await fetch(
-                      `/api/tracks?${new URLSearchParams({ ids: ids.slice(offset, offset + 50).join(",") })}`,
-                      { signal: metadataRequest.signal },
-                    );
-                    const data = response.ok ? await response.json() : null;
-                    if (disposed) return;
-                    if (!data?.tracks) continue;
-                    setSounds((previous) =>
-                      previous.map((item) => {
-                        const resolved = data.tracks.find(
-                          (track) => track.id === item.id && track.title,
-                        );
-                        return resolved ? { ...item, ...resolved } : item;
-                      }),
-                    );
-                  } catch {
-                    if (metadataRequest.signal.aborted) return;
-                  }
-                }
-              };
-              hydrate();
             });
           update();
           if (autoPlay.current && !expiredRef.current) {
@@ -382,7 +350,6 @@ export default function App() {
       });
     return () => {
       disposed = true;
-      metadataRequest.abort();
       clearTimeout(timeout);
       if (instance && window.SC)
         Object.values(window.SC.Widget.Events).forEach((event) => {
@@ -395,6 +362,34 @@ export default function App() {
       widget.current = null;
     };
   }, [source.url, standalone?.id, reload, expire]);
+  const unresolvedIds = sounds
+    .filter((item) => !item.title && item.id)
+    .map((item) => item.id)
+    .join(",");
+  useEffect(() => {
+    if (!unresolvedIds) return;
+    const request = new AbortController();
+    // Collection metadata outlives each song's iframe. Resolving one bounded
+    // batch changes unresolvedIds and schedules the next, even during playback.
+    fetch(
+      `/api/tracks?${new URLSearchParams({ ids: unresolvedIds.split(",").slice(0, 50).join(",") })}`,
+      { signal: request.signal },
+    )
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (request.signal.aborted || !data?.tracks) return;
+        setSounds((previous) =>
+          previous.map((item) => {
+            const resolved = data.tracks.find(
+              (track) => track.id === item.id && track.title,
+            );
+            return resolved ? { ...item, ...resolved } : item;
+          }),
+        );
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, [source.url, unresolvedIds, reload]);
   useEffect(() => {
     save("wc-volume", volume);
     widget.current?.setVolume(volume * 100);

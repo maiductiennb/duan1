@@ -209,6 +209,15 @@ export default function App() {
   function playPlaylistTrack(item) {
     expiredRef.current = false;
     setExpired(false);
+    // Keep the already-playing album widget for tracks it has loaded. This
+    // preserves browser playback permission instead of creating a new frame.
+    if (!standalone && item.duration > 0) {
+      setSoundIndex(item.widgetIndex);
+      widget.current?.skip(item.widgetIndex);
+      widget.current?.seekTo(0);
+      widget.current?.play();
+      return;
+    }
     if (standalone?.id === item.id) {
       widget.current?.seekTo(0);
       playMusic();
@@ -262,6 +271,22 @@ export default function App() {
         if (disposed || !iframe.current) return;
         instance = SC.Widget(iframe.current);
         widget.current = instance;
+        const targetUrl = standalone
+          ? `https://api.soundcloud.com/tracks/${standalone.id}`
+          : source.url;
+        if (new URL(iframe.current.src).searchParams.get("url") !== targetUrl) {
+          // Use the official in-place loader with autoplay requested at load
+          // time; do not replace the iframe's browsing context between songs.
+          instance.load(targetUrl, {
+            auto_play: autoPlay.current,
+            visual: true,
+            show_comments: false,
+            show_reposts: false,
+            show_user: true,
+            download: false,
+            buying: false,
+          });
+        }
         const update = () => {
           instance.getCurrentSound((value) => {
             if (!disposed) {
@@ -819,11 +844,11 @@ export default function App() {
                 </div>
                 <div className="embed-wrap">
                   <iframe
-                    key={`${source.url}:${standalone?.id || "album"}:${reload}`}
+                    key={reload}
                     ref={iframe}
                     title="Trình phát nhạc SoundCloud"
                     allow="autoplay"
-                    src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(standalone ? `https://api.soundcloud.com/tracks/${standalone.id}` : source.url)}&color=%23ff743f&auto_play=false&visual=true&show_comments=false&show_reposts=false&show_user=true&download=false&buying=false`}
+                    src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(sources[0].url)}&color=%23ff743f&auto_play=false&visual=true&show_comments=false&show_reposts=false&show_user=true&download=false&buying=false`}
                   />
                   {expired && (
                     <div className="expired-overlay">
